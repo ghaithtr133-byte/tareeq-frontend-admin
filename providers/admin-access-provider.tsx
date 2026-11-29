@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useMemo, useState, type PropsWithChildren } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type PropsWithChildren } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { getContentApi, type AdminContentResource, type ContentResourceApi } from "@/lib/api-client/content";
@@ -11,6 +11,7 @@ import { useLogoutMutation } from "@/hook/mutations/use-logout-mutation";
 import { useSessionQuery } from "@/hook/queries/use-session-query";
 import { queryKeys } from "@/lib/api-client/query-keys";
 import { clearPrivateAdminCache } from "@/lib/admin-session-cache";
+import { subscribeSessionRecovery } from "@/lib/api-client/session-recovery";
 
 type MockRole = AuthenticatedUser["role"] | null;
 
@@ -42,9 +43,23 @@ const mockUsers: Record<Exclude<MockRole, null>, AuthenticatedUser> = {
 };
 
 function RealAdminAccessProvider({ children }: PropsWithChildren) {
+  const queryClient = useQueryClient();
   const session = useSessionQuery();
   const loginMutation = useLoginMutation();
   const logoutMutation = useLogoutMutation();
+
+  useEffect(() => subscribeSessionRecovery({
+    onRecovered: (recovered) => {
+      const user = recovered as AuthenticatedUser;
+      if (user?.id && (user.role === "ADMIN" || user.role === "SUPER_ADMIN")) {
+        queryClient.setQueryData(queryKeys.session, user);
+      }
+    },
+    onTerminal: () => {
+      clearPrivateAdminCache(queryClient);
+      queryClient.setQueryData(queryKeys.session, null);
+    },
+  }), [queryClient]);
 
   const value = useMemo<AdminAccess>(() => ({
     mockEnabled: false,

@@ -4,8 +4,6 @@ import { articleBlocksToEditorDocument } from "@/lib/article-rich-text";
 import type {
   ArticleContentSuggestion,
   ArticleContentSuggestionField,
-  ArticleSeoSuggestion,
-  ArticleSeoSuggestionField,
 } from "@/lib/article-ai-suggestions";
 import type { ArticleRichTextBlock } from "@/lib/api-client/content";
 
@@ -32,7 +30,6 @@ function ArticleBlocksPreview({ blocks }: { blocks: readonly ArticleRichTextBloc
     </div>
   );
 }
-
 function PreviewPanel({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="min-w-0 rounded-xl border border-[var(--line)] bg-white p-3 sm:p-4">
@@ -41,7 +38,6 @@ function PreviewPanel({ label, children }: { label: string; children: React.Reac
     </div>
   );
 }
-
 function FieldActions({
   decision,
   onAccept,
@@ -109,45 +105,4 @@ export function ArticleContentSuggestionPreview({
   );
 }
 
-export function ArticleSeoSuggestionPreview({
-  original,
-  suggestion,
-  decisions,
-  onAccept,
-  onReject,
-  onAcceptAll,
-}: {
-  original: Pick<ArticleSeoSuggestion, "seoTitleAr" | "seoDescriptionAr">;
-  suggestion: ArticleSeoSuggestion;
-  decisions: Partial<Record<ArticleSeoSuggestionField, Decision>>;
-  onAccept: (field: ArticleSeoSuggestionField) => void;
-  onReject: (field: ArticleSeoSuggestionField) => void;
-  onAcceptAll: () => void;
-}) {
-  const pending = (["seoTitleAr", "seoDescriptionAr"] as const).filter((field) => !decisions[field]);
-  const fields: Array<{ field: ArticleSeoSuggestionField; label: string; original: string; suggested: string }> = [
-    { field: "seoTitleAr", label: "عنوان SEO العربي", original: original.seoTitleAr, suggested: suggestion.seoTitleAr },
-    { field: "seoDescriptionAr", label: "وصف SEO العربي", original: original.seoDescriptionAr, suggested: suggestion.seoDescriptionAr },
-  ];
-  return (
-    <section aria-live="polite" className="space-y-4 rounded-2xl border border-[var(--gold)]/50 bg-[var(--gold-soft)]/35 p-4 sm:p-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h4 className="font-bold text-[var(--navy)]">معاينة تحسين SEO</h4>
-          <p className="mt-1 text-xs leading-5 text-[var(--muted)]">قيم SEO المقترحة لا تغيّر العنوان أو الملخص ولا تُحفظ تلقائيًا.</p>
-        </div>
-        {pending.length ? <button type="button" onClick={onAcceptAll} className="min-h-10 rounded-xl bg-[var(--navy)] px-4 text-xs font-bold text-white hover:bg-[var(--navy-light)]">اعتماد جميع الاقتراحات</button> : null}
-      </div>
-      {fields.map((field) => (
-        <div key={field.field} className="space-y-3 rounded-xl border border-[var(--line)] bg-[var(--surface-subtle)] p-3 sm:p-4">
-          <h5 className="text-sm font-bold text-[var(--navy)]">{field.label}</h5>
-          <div className="grid gap-3 lg:grid-cols-2">
-            <PreviewPanel label="القيمة الحالية عند إنشاء الاقتراح"><p className="whitespace-pre-wrap text-sm leading-6 text-[var(--navy)]">{field.original || "—"}</p></PreviewPanel>
-            <PreviewPanel label="الاقتراح"><p className="whitespace-pre-wrap text-sm leading-6 text-[var(--navy)]">{field.suggested}</p></PreviewPanel>
-          </div>
-          <FieldActions decision={decisions[field.field]} onAccept={() => onAccept(field.field)} onReject={() => onReject(field.field)} />
-        </div>
-      ))}
-    </section>
-  );
-}
+// SEO is generated automatically at article save time; it has no preview component.

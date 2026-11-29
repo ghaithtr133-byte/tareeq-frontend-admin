@@ -10,25 +10,23 @@ import { useForm, useWatch } from "react-hook-form";
 import type {
   AdminContentResource,
   Article,
-  ArticleRichTextBlock,
   ContentRecord,
   HardDeletableContentResource,
   University,
 } from "@/lib/api-client/content";
 import {
   applyAcceptedContentSuggestion,
-  applyAcceptedSeoSuggestion,
   articleAiGenerationAction,
   articleAiSuggestionError,
+  articleOptimizationInput,
+  sameArticleOptimizationInput,
   type ArticleContentSuggestion,
   type ArticleContentSuggestionField,
-  type ArticleSeoSuggestion,
-  type ArticleSeoSuggestionField,
+  type ArticleOptimizationInput,
 } from "@/lib/article-ai-suggestions";
 import { getApiFieldErrors, normalizeApiError } from "@/lib/api-client/error";
 import {
   ArticleContentSuggestionPreview,
-  ArticleSeoSuggestionPreview,
 } from "@/components/content/article-ai-suggestions";
 import { ContentHardDeleteDialog } from "@/components/content/content-hard-delete-dialog";
 import { ArticleScholarships } from "@/components/content/article-scholarships";
@@ -55,7 +53,6 @@ import { useArticleContentSuggestions, useArticleSeoSuggestions } from "@/hook/m
 import { useContentDetail, useContentSelector } from "@/hook/queries/use-content-queries";
 import { contentDefinitions, type ContentFieldDefinition } from "@/lib/content-config";
 import {
-  applyArticleSeoDefaults,
   applyUniversitySeoDefaults,
   initialContentValues,
   toContentPatch,
@@ -63,6 +60,7 @@ import {
   type ContentFormValues,
   validateContentValues,
 } from "@/lib/content-form";
+import { articleSlugFallback } from "@/lib/article-slug";
 import { StaleContentSessionError } from "@/lib/content-session";
 import { contentErrorFieldName, contentSaveErrorMessage } from "@/lib/content-save-feedback";
 import { useAdminAccess } from "@/providers/admin-access-provider";
@@ -103,38 +101,8 @@ type ArticleContentSuggestionState = {
   decisions: Partial<Record<ArticleContentSuggestionField, "accepted" | "rejected">>;
 };
 
-type ArticleSeoSuggestionState = {
-  articleId: string;
-  original: Pick<ArticleSeoSuggestion, "seoTitleAr" | "seoDescriptionAr">;
-  suggestion: ArticleSeoSuggestion;
-  decisions: Partial<Record<ArticleSeoSuggestionField, "accepted" | "rejected">>;
-};
-
-type ArticleAiKind = "content" | "seo";
-
-function isArticleRichTextBlocks(value: ContentFormValues["bodyAr"]): value is ArticleRichTextBlock[] {
-  return Array.isArray(value) && value.every((block) =>
-    typeof block === "object" &&
-    block !== null &&
-    "type" in block &&
-    "text" in block,
-  );
-}
-
-function articleContentSuggestionSnapshot(values: ContentFormValues): ArticleContentSuggestionState["original"] {
-  return {
-    titleAr: String(values.titleAr ?? ""),
-    summaryAr: String(values.summaryAr ?? ""),
-    bodyAr: isArticleRichTextBlocks(values.bodyAr) ? values.bodyAr.map((block) => ({ ...block })) : [],
-  };
-}
-
-function articleSeoSuggestionSnapshot(values: ContentFormValues): ArticleSeoSuggestionState["original"] {
-  return {
-    seoTitleAr: String(values.seoTitleAr ?? ""),
-    seoDescriptionAr: String(values.seoDescriptionAr ?? ""),
-  };
-}
+type PendingArticleSave = { values: ContentFormValues };
+type ArticleSaveConflict = { values: ContentFormValues; code: "PUBLISHED_SLUG_IMMUTABLE" | "CONTENT_UPDATE_CONFLICT" };
 
 function articleAiErrorDetail(error: ReturnType<typeof articleAiSuggestionError>) {
   if (!error) return null;
@@ -288,7 +256,7 @@ const RESOURCE_SECTIONS: Record<AdminContentResource, FormSectionGroup[]> = {
     {
       id: "ai-optimization",
       title: "تحسين المقال بالذكاء الاصطناعي",
-      description: "تُنشأ الاقتراحات من آخر نسخة محفوظة فقط، ولا تُحفظ أي قيمة قبل اعتمادها ثم حفظ التغييرات.",
+      description: "يحسّن الزر الاختياري القيم الحالية محليًا. تُنشأ بيانات SEO تلقائيًا عند الحفظ فقط.",
       fieldNames: [],
       extraSlot: "article-ai",
     },
@@ -338,30 +306,6 @@ function universitySlugFallback(officialName: unknown): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 120);
-}
-
-function articleSlugFallback(titleEn: unknown, titleAr: unknown): string {
-  const normalize = (value: string) =>
-    value
-      .toLocaleLowerCase("en")
-      .normalize("NFKD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 120);
-  const latinTitle = normalize(String(titleEn ?? ""));
-  if (latinTitle.length >= 2) return latinTitle;
-
-  const arabicToLatin: Record<string, string> = {
-    ا: "a", أ: "a", إ: "i", آ: "a", ب: "b", ت: "t", ث: "th", ج: "j", ح: "h", خ: "kh",
-    د: "d", ذ: "dh", ر: "r", ز: "z", س: "s", ش: "sh", ص: "s", ض: "d", ط: "t", ظ: "z",
-    ع: "a", غ: "gh", ف: "f", ق: "q", ك: "k", ل: "l", م: "m", ن: "n", ه: "h", و: "w",
-    ي: "y", ى: "a", ة: "h", ء: "", ئ: "y", ؤ: "w", "ً": "", "ٌ": "", "ٍ": "", "َ": "", "ُ": "", "ِ": "", "ّ": "", "ْ": "",
-  };
-  const transliterated = Array.from(String(titleAr ?? ""))
-    .map((character) => arabicToLatin[character] ?? character)
-    .join("");
-  return normalize(transliterated);
 }
 
 function ImagePreview({ url, title = "معاينة الصورة" }: { url?: string; title?: string }) {
@@ -449,20 +393,17 @@ export function ContentFormPage({
   const [submitError, setSubmitError] = useState<string>();
   const [relationshipChecks, setRelationshipChecks] = useState(0);
   const [contentSuggestion, setContentSuggestion] = useState<ArticleContentSuggestionState>();
-  const [seoSuggestion, setSeoSuggestion] = useState<ArticleSeoSuggestionState>();
-  const [articleAiError, setArticleAiError] = useState<{ articleId: string; error: ReturnType<typeof articleAiSuggestionError> }>();
-  const [generationWarning, setGenerationWarning] = useState<{ articleId: string; kind: ArticleAiKind }>();
-  const [acceptedAiSeo, setAcceptedAiSeo] = useState<{ articleId: string; fields: Set<ArticleSeoSuggestionField> }>();
-  const [articleAiBusy, setArticleAiBusy] = useState<{ articleId: string; active: boolean }>();
+  const [articleAiError, setArticleAiError] = useState<ReturnType<typeof articleAiSuggestionError>>();
+  const [articleAiBusy, setArticleAiBusy] = useState(false);
+  const [pendingArticleSave, setPendingArticleSave] = useState<PendingArticleSave>();
+  const [seoFailure, setSeoFailure] = useState<ReturnType<typeof articleAiSuggestionError>>();
+  const [saveConflict, setSaveConflict] = useState<ArticleSaveConflict>();
   const submissionRef = useRef(false);
-  const articleAiRequestRef = useRef<ArticleAiKind | undefined>(undefined);
+  const articleAiRequestRef = useRef<"content" | "seo" | undefined>(undefined);
   const articleAiAbortRef = useRef<AbortController | undefined>(undefined);
-  const currentContentSuggestion = contentSuggestion?.articleId === id ? contentSuggestion : undefined;
-  const currentSeoSuggestion = seoSuggestion?.articleId === id ? seoSuggestion : undefined;
-  const currentArticleAiError = articleAiError && articleAiError.articleId === id ? articleAiError.error : undefined;
-  const currentGenerationWarning = generationWarning?.articleId === id ? generationWarning : undefined;
-  const acceptedAiSeoFields = acceptedAiSeo && acceptedAiSeo.articleId === id ? acceptedAiSeo.fields : undefined;
-  const currentArticleAiBusy = Boolean(articleAiBusy && articleAiBusy.articleId === id && articleAiBusy.active);
+  const currentContentSuggestion = contentSuggestion?.articleId === (id ?? "new") ? contentSuggestion : undefined;
+  const currentArticleAiError = articleAiError;
+  const currentArticleAiBusy = articleAiBusy;
 
   const form = useForm<ContentFormValues>({
     defaultValues: initialContentValues(resource),
@@ -498,56 +439,39 @@ export function ContentFormPage({
     articleAiRequestRef.current = undefined;
   }, [id, resource]);
 
-  async function generateArticleSuggestion(kind: ArticleAiKind) {
-    if (resource !== "articles" || !id || articleAiRequestRef.current) return;
-    const controller = new AbortController();
-    articleAiRequestRef.current = kind;
-    articleAiAbortRef.current = controller;
-    setArticleAiBusy({ articleId: id, active: true });
-    setArticleAiError(undefined);
-    setGenerationWarning(undefined);
-    const originalValues = form.getValues();
+  async function generateArticleSuggestion() {
+    if (resource !== "articles" || articleAiRequestRef.current) return;
+    let input: ArticleOptimizationInput;
     try {
-      if (kind === "content") {
-        const suggestion = await contentSuggestions.generate(id, controller.signal);
-        if (!controller.signal.aborted) {
-          setContentSuggestion({
-            articleId: id,
-            original: articleContentSuggestionSnapshot(originalValues),
-            suggestion,
-            decisions: {},
-          });
-        }
-      } else {
-        const suggestion = await seoSuggestions.generate(id, controller.signal);
-        if (!controller.signal.aborted) {
-          setSeoSuggestion({
-            articleId: id,
-            original: articleSeoSuggestionSnapshot(originalValues),
-            suggestion,
-            decisions: {},
-          });
-        }
+      input = articleOptimizationInput(form.getValues());
+    } catch {
+      setArticleAiError({ message: "أكمل عنوان المقال وملخصه ومحتواه العربي قبل طلب التحسين." });
+      return;
+    }
+    const controller = new AbortController();
+    articleAiRequestRef.current = "content";
+    articleAiAbortRef.current = controller;
+    setArticleAiBusy(true);
+    setArticleAiError(undefined);
+    try {
+      const suggestion = await contentSuggestions.generate(input, controller.signal);
+      if (!controller.signal.aborted && sameArticleOptimizationInput(input, articleOptimizationInput(form.getValues()))) {
+        setContentSuggestion({ articleId: id ?? "new", original: input, suggestion, decisions: {} });
       }
     } catch (error) {
       if (!controller.signal.aborted && !(error instanceof StaleContentSessionError)) {
-        setArticleAiError({ articleId: id, error: articleAiSuggestionError(error) });
+        setArticleAiError(articleAiSuggestionError(error));
       }
     } finally {
       if (articleAiAbortRef.current === controller) articleAiAbortRef.current = undefined;
-      if (articleAiRequestRef.current === kind) articleAiRequestRef.current = undefined;
-      setArticleAiBusy({ articleId: id, active: false });
+      if (articleAiRequestRef.current === "content") articleAiRequestRef.current = undefined;
+      setArticleAiBusy(false);
     }
   }
 
-  function requestArticleSuggestion(kind: ArticleAiKind) {
-    const action = articleAiGenerationAction(id, formState.isDirty, currentArticleAiBusy || Boolean(articleAiRequestRef.current));
-    if (resource !== "articles" || !id || action === "unavailable") return;
-    if (action === "confirm-unsaved") {
-      setGenerationWarning({ articleId: id, kind });
-      return;
-    }
-    void generateArticleSuggestion(kind);
+  function requestArticleSuggestion() {
+    if (resource !== "articles" || articleAiGenerationAction(currentArticleAiBusy || Boolean(articleAiRequestRef.current)) === "unavailable") return;
+    void generateArticleSuggestion();
   }
 
   function acceptContentSuggestion(fields: readonly ArticleContentSuggestionField[]) {
@@ -565,27 +489,6 @@ export function ContentFormPage({
 
   function rejectContentSuggestion(field: ArticleContentSuggestionField) {
     setContentSuggestion((current) => current ? {
-      ...current,
-      decisions: { ...current.decisions, [field]: "rejected" },
-    } : current);
-  }
-
-  function acceptSeoSuggestion(fields: readonly ArticleSeoSuggestionField[]) {
-    if (!seoSuggestion || !id) return;
-    const next = applyAcceptedSeoSuggestion(form.getValues(), seoSuggestion.suggestion, fields);
-    for (const field of fields) setValue(field, next[field], { shouldDirty: true, shouldValidate: true });
-    setAcceptedAiSeo((current) => {
-      const currentFields = current && current.articleId === id ? current.fields : [];
-      return { articleId: id, fields: new Set([...currentFields, ...fields]) };
-    });
-    setSeoSuggestion((current) => current ? {
-      ...current,
-      decisions: { ...current.decisions, ...Object.fromEntries(fields.map((field) => [field, "accepted" as const])) },
-    } : current);
-  }
-
-  function rejectSeoSuggestion(field: ArticleSeoSuggestionField) {
-    setSeoSuggestion((current) => current ? {
       ...current,
       decisions: { ...current.decisions, [field]: "rejected" },
     } : current);
@@ -654,7 +557,7 @@ export function ContentFormPage({
       }
     }
     if (!id && resource === "articles" && !String(values.slug ?? "").trim()) {
-      const generated = articleSlugFallback(values.titleEn, values.titleAr);
+      const generated = articleSlugFallback(values.titleAr, values.titleEn);
       if (generated.length >= 2) {
         values.slug = generated;
         setValue("slug", generated, { shouldDirty: true });
@@ -675,11 +578,6 @@ export function ContentFormPage({
         values,
         applyUniversitySeoDefaults(values, detail.data as University | undefined),
       );
-    }
-    if (resource === "articles") {
-      Object.assign(values, applyArticleSeoDefaults(values, detail.data as Article | undefined, {
-        preserveExplicitSeo: acceptedAiSeoFields,
-      }));
     }
     const validation = validateContentValues(resource, values);
     if (Object.keys(validation).length) {
@@ -734,12 +632,41 @@ export function ContentFormPage({
     if (submissionRef.current || create.isPending || update.isPending) return;
     submissionRef.current = true;
     try {
+      let valuesForPersistence = values;
+      if (resource === "articles") {
+        const optimizationInput = articleOptimizationInput(values);
+        const persistedInput = detail.data
+          ? articleOptimizationInput(initialContentValues("articles", detail.data as Article))
+          : undefined;
+        const needsSeo = !persistedInput || !sameArticleOptimizationInput(optimizationInput, persistedInput);
+        if (needsSeo) {
+          articleAiRequestRef.current = "seo";
+          setArticleAiBusy(true);
+          try {
+            const seo = await seoSuggestions.generate(optimizationInput);
+            // A suggestion is valid only for the exact content snapshot that will be persisted.
+            if (!sameArticleOptimizationInput(optimizationInput, articleOptimizationInput(form.getValues()))) {
+              setSubmitError("تغيّر محتوى المقال أثناء توليد SEO. راجع التعديلات ثم اضغط حفظ مرة أخرى.");
+              return;
+            }
+            valuesForPersistence = { ...values, seoTitleAr: seo.seoTitleAr, seoDescriptionAr: seo.seoDescriptionAr };
+          } catch (error) {
+            if (error instanceof StaleContentSessionError) return;
+            setPendingArticleSave({ values: { ...values } });
+            setSeoFailure(articleAiSuggestionError(error) ?? { message: "فشل توليد SEO باستخدام Gemini. لم يُحفظ المقال." });
+            return;
+          } finally {
+            if (articleAiRequestRef.current === "seo") articleAiRequestRef.current = undefined;
+            setArticleAiBusy(false);
+          }
+        }
+      }
       const payload =
         id && detail.data
-          ? toContentPatch(resource, values, detail.data as ContentRecord, {
+          ? toContentPatch(resource, valuesForPersistence, detail.data as ContentRecord, {
               statusChanged: Boolean(formState.dirtyFields.status),
             })
-          : toContentPayload(resource, values);
+          : toContentPayload(resource, valuesForPersistence);
       if (id) await update.mutateAsync({ id, input: payload });
       else await create.mutateAsync(payload);
       router.replace(`/admin/${resource}`);
@@ -754,6 +681,13 @@ export function ContentFormPage({
       }
       const normalized = normalizeApiError(error);
       if (normalized.kind !== "cancelled") {
+        const response = normalized.responseData;
+        const code = typeof response === "object" && response && "error" in response && typeof (response as { error?: { code?: unknown } }).error?.code === "string"
+          ? (response as { error: { code: string } }).error.code
+          : undefined;
+        if (normalized.status === 409 && (code === "PUBLISHED_SLUG_IMMUTABLE" || code === "CONTENT_UPDATE_CONFLICT")) {
+          setSaveConflict({ values: { ...values }, code });
+        }
         setSubmitError(contentSaveErrorMessage(error, displayFieldErrors));
         const firstField = Object.keys(displayFieldErrors)[0];
         window.requestAnimationFrame(() => {
@@ -833,7 +767,7 @@ export function ContentFormPage({
 
   const errors = formState.errors as Record<string, { message?: string }>;
   const formId = `content-form-${resource}-${id ?? "new"}`;
-  const isPending = create.isPending || update.isPending || relationshipChecks > 0;
+  const isPending = create.isPending || update.isPending || relationshipChecks > 0 || currentArticleAiBusy;
   const submitLabel = id ? "حفظ التغييرات" : createSubmitLabels[resource];
   const universityCityLabel =
     resource === "universities" ? (detail.data as University | undefined)?.city?.nameAr : undefined;
@@ -1170,48 +1104,20 @@ export function ContentFormPage({
               <div className="space-y-4">
                 <div className="flex flex-col gap-3 rounded-xl border border-[var(--line)] bg-[var(--surface-subtle)] p-4 sm:flex-row sm:items-center sm:justify-between">
                   <p className="max-w-2xl text-sm leading-6 text-[var(--muted)]">
-                    يستخدم التحسين آخر نسخة محفوظة من المقال فقط. احفظ التعديلات الحالية أولًا إذا أردت تضمينها في الاقتراح.
+                    يحسّن هذا الخيار المحتوى العربي الحالي دون حفظه. راجع المعاينة واعتمد ما تريده فقط.
                   </p>
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
-                      disabled={!id || currentArticleAiBusy || contentSuggestions.isPending || seoSuggestions.isPending}
-                      onClick={() => requestArticleSuggestion("content")}
-                      className="min-h-10 rounded-xl bg-[var(--navy)] px-4 text-xs font-bold text-white transition-colors hover:bg-[var(--navy-light)] disabled:cursor-not-allowed disabled:opacity-55"
+                      disabled={currentArticleAiBusy || contentSuggestions.isPending || seoSuggestions.isPending}
+                      onClick={requestArticleSuggestion}
+                      className={`min-h-10 rounded-xl bg-[var(--navy)] px-4 text-xs font-bold text-white transition-colors hover:bg-[var(--navy-light)] disabled:cursor-not-allowed disabled:opacity-55 ${contentSuggestions.isPending ? "cursor-wait" : "cursor-pointer"}`}
+                      aria-busy={contentSuggestions.isPending}
                     >
-                      {contentSuggestions.isPending ? "جارٍ تحسين المحتوى…" : "تحسين المحتوى بالذكاء الاصطناعي"}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={!id || currentArticleAiBusy || contentSuggestions.isPending || seoSuggestions.isPending}
-                      onClick={() => requestArticleSuggestion("seo")}
-                      className="min-h-10 rounded-xl border border-[var(--navy)] bg-white px-4 text-xs font-bold text-[var(--navy)] transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-55"
-                    >
-                      {seoSuggestions.isPending ? "جارٍ تحسين SEO…" : "تحسين SEO بالذكاء الاصطناعي"}
+                      {contentSuggestions.isPending ? "جارٍ تحسين المحتوى…" : "تحسين محتوى المقال بالذكاء الاصطناعي"}
                     </button>
                   </div>
                 </div>
-
-                {!id ? (
-                  <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900">
-                    احفظ المقال أولًا قبل طلب اقتراحات الذكاء الاصطناعي.
-                  </p>
-                ) : null}
-
-                {currentGenerationWarning ? (
-                  <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
-                    <p className="font-bold">لديك تعديلات غير محفوظة.</p>
-                    <p className="mt-1 leading-6">سيعتمد الاقتراح على آخر نسخة محفوظة ولن يستبدل أي حقل قبل اعتمادك الصريح.</p>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <button type="button" onClick={() => void generateArticleSuggestion(currentGenerationWarning.kind)} className="min-h-9 rounded-lg bg-amber-800 px-3 text-xs font-bold text-white hover:bg-amber-900">
-                        متابعة التوليد من النسخة المحفوظة
-                      </button>
-                      <button type="button" onClick={() => setGenerationWarning(undefined)} className="min-h-9 rounded-lg border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-950 hover:bg-amber-100">
-                        إلغاء
-                      </button>
-                    </div>
-                  </div>
-                ) : null}
 
                 {currentArticleAiError ? (
                   <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
@@ -1228,17 +1134,6 @@ export function ContentFormPage({
                     onAccept={(field) => acceptContentSuggestion([field])}
                     onReject={rejectContentSuggestion}
                     onAcceptAll={() => acceptContentSuggestion((["titleAr", "summaryAr", "bodyAr"] as const).filter((field) => !currentContentSuggestion.decisions[field]))}
-                  />
-                ) : null}
-
-                {currentSeoSuggestion ? (
-                  <ArticleSeoSuggestionPreview
-                    original={currentSeoSuggestion.original}
-                    suggestion={currentSeoSuggestion.suggestion}
-                    decisions={currentSeoSuggestion.decisions}
-                    onAccept={(field) => acceptSeoSuggestion([field])}
-                    onReject={rejectSeoSuggestion}
-                    onAcceptAll={() => acceptSeoSuggestion((["seoTitleAr", "seoDescriptionAr"] as const).filter((field) => !currentSeoSuggestion.decisions[field]))}
                   />
                 ) : null}
               </div>
@@ -1425,6 +1320,43 @@ export function ContentFormPage({
             setValue(optionsModalKind, val, { shouldDirty: true, shouldValidate: true })
           }
         />
+      ) : null}
+
+      {seoFailure && pendingArticleSave ? (
+        <div role="dialog" aria-modal="true" aria-labelledby="article-seo-failure-title" className="fixed inset-0 z-50 flex items-end bg-slate-950/45 p-4 sm:items-center sm:justify-center" dir="rtl">
+          <div className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
+            <h3 id="article-seo-failure-title" className="text-lg font-bold text-[var(--navy)]">فشل توليد SEO باستخدام Gemini</h3>
+            <p className="mt-2 text-sm leading-6 text-[var(--muted)]">{seoFailure.message}</p>
+            {articleAiErrorDetail(seoFailure) ? <p className="mt-1 text-xs text-[var(--muted)]">{articleAiErrorDetail(seoFailure)}</p> : null}
+            <p className="mt-3 text-xs leading-5 text-[var(--muted)]">لم يُرسل أي طلب حفظ. تبقى جميع تعديلات المقال في النموذج.</p>
+            <div className="mt-5 flex flex-wrap gap-2">
+              <button type="button" onClick={() => { setSeoFailure(undefined); void submit(form.getValues()); }} className="min-h-10 cursor-pointer rounded-xl bg-[var(--navy)] px-4 text-xs font-bold text-white hover:bg-[var(--navy-light)]">
+                إعادة المحاولة
+              </button>
+              <button type="button" disabled title="لا يعرّف العقد المنشور آلية توليد SEO عادية يمكن للواجهة استدعاؤها." className="min-h-10 cursor-not-allowed rounded-xl border border-[var(--line)] bg-slate-100 px-4 text-xs font-semibold text-[var(--muted)] opacity-70">
+                المتابعة بالتوليد العادي بدون ذكاء اصطناعي
+              </button>
+              <button type="button" onClick={() => { setSeoFailure(undefined); setPendingArticleSave(undefined); }} className="min-h-10 cursor-pointer rounded-xl border border-[var(--line)] bg-white px-4 text-xs font-semibold text-[var(--navy)] hover:bg-slate-50">
+                إلغاء الحفظ
+              </button>
+            </div>
+            <p className="mt-3 text-xs leading-5 text-amber-800">التوليد العادي غير متاح حتى يضيف Backend آلية موثقة له؛ لن تنشئ الواجهة قيم SEO بديلة من تلقاء نفسها.</p>
+          </div>
+        </div>
+      ) : null}
+
+      {saveConflict ? (
+        <div role="dialog" aria-modal="true" aria-labelledby="article-conflict-title" className="fixed inset-0 z-50 flex items-end bg-slate-950/45 p-4 sm:items-center sm:justify-center" dir="rtl">
+          <div className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
+            <h3 id="article-conflict-title" className="text-lg font-bold text-[var(--navy)]">{saveConflict.code === "PUBLISHED_SLUG_IMMUTABLE" ? "المعرّف النصي للمقال المنشور ثابت" : "تعارض في آخر نسخة محفوظة"}</h3>
+            <p className="mt-2 text-sm leading-6 text-[var(--muted)]">{saveConflict.code === "PUBLISHED_SLUG_IMMUTABLE" ? "احتفظنا بتعديلاتك. لا يمكن تغيير معرّف المقال بعد أول نشر؛ راجع المعرّف ثم احفظ التعديلات الأخرى دون إعادة محاولة تلقائية." : "احتفظنا بتعديلاتك ولم نعد إرسالها. حمّل النسخة الأحدث للمراجعة ثم وفّق التغييرات يدويًا قبل محاولة حفظ جديدة."}</p>
+            <div className="mt-5 flex flex-wrap gap-2">
+              {saveConflict.code === "CONTENT_UPDATE_CONFLICT" && id ? <button type="button" onClick={() => { void detail.refetch(); }} className="min-h-10 cursor-pointer rounded-xl bg-[var(--navy)] px-4 text-xs font-bold text-white hover:bg-[var(--navy-light)]">تحميل النسخة الأحدث</button> : null}
+              <button type="button" onClick={() => { reset(saveConflict.values, { keepDefaultValues: true }); }} className="min-h-10 cursor-pointer rounded-xl border border-[var(--line)] bg-white px-4 text-xs font-semibold text-[var(--navy)] hover:bg-slate-50">استعادة مسودتي للمقارنة</button>
+              <button type="button" onClick={() => setSaveConflict(undefined)} className="min-h-10 cursor-pointer rounded-xl border border-[var(--line)] bg-white px-4 text-xs font-semibold text-[var(--navy)] hover:bg-slate-50">إغلاق</button>
+            </div>
+          </div>
+        </div>
       ) : null}
 
       {hardDeleteOpen && hardDeleteResource && id && hardDeleteName ? (

@@ -28,18 +28,21 @@ const seoSuggestionSchema = z.object({
   }),
 });
 
+/** The deployed unsaved-article suggestion routes accept only these three fields. */
+export const articleOptimizationInputSchema = z.object({
+  titleAr: z.string().min(1).max(300),
+  summaryAr: z.string().min(1).max(20_000),
+  bodyAr: z.array(articleBlockSchema).min(1).max(500),
+}).strict();
+
 export type ArticleContentSuggestion = z.infer<typeof contentSuggestionSchema>["data"];
 export type ArticleSeoSuggestion = z.infer<typeof seoSuggestionSchema>["data"];
 export type ArticleContentSuggestionField = "titleAr" | "summaryAr" | "bodyAr";
-export type ArticleSeoSuggestionField = "seoTitleAr" | "seoDescriptionAr";
+export type ArticleOptimizationInput = z.infer<typeof articleOptimizationInputSchema>;
+export type ArticleContentSnapshot = ArticleOptimizationInput;
 
-export function articleAiGenerationAction(
-  savedArticleId: string | undefined,
-  hasUnsavedChanges: boolean,
-  requestInFlight: boolean,
-): "start" | "confirm-unsaved" | "unavailable" {
-  if (!savedArticleId || requestInFlight) return "unavailable";
-  return hasUnsavedChanges ? "confirm-unsaved" : "start";
+export function articleAiGenerationAction(requestInFlight: boolean): "start" | "unavailable" {
+  return requestInFlight ? "unavailable" : "start";
 }
 
 export function parseArticleContentSuggestion(payload: unknown): ArticleContentSuggestion {
@@ -48,6 +51,24 @@ export function parseArticleContentSuggestion(payload: unknown): ArticleContentS
 
 export function parseArticleSeoSuggestion(payload: unknown): ArticleSeoSuggestion {
   return seoSuggestionSchema.parse(payload).data;
+}
+
+/** Validates and clones the exact final content snapshot sent to Gemini. */
+export function articleOptimizationInput(values: ContentFormValues): ArticleOptimizationInput {
+  return articleOptimizationInputSchema.parse({
+    titleAr: values.titleAr,
+    summaryAr: values.summaryAr,
+    bodyAr: values.bodyAr,
+  });
+}
+
+export function sameArticleOptimizationInput(
+  left: ArticleOptimizationInput,
+  right: ArticleOptimizationInput,
+): boolean {
+  return left.titleAr === right.titleAr && left.summaryAr === right.summaryAr &&
+    left.bodyAr.length === right.bodyAr.length &&
+    left.bodyAr.every((block, index) => block.type === right.bodyAr[index]?.type && block.text === right.bodyAr[index]?.text);
 }
 
 /** Applies only an explicitly accepted field; persistence remains the form's normal PATCH workflow. */
@@ -61,17 +82,6 @@ export function applyAcceptedContentSuggestion(
     if (field === "bodyAr") next.bodyAr = suggestion.bodyAr.map((block): ArticleRichTextBlock => ({ ...block }));
     else next[field] = suggestion[field];
   }
-  return next;
-}
-
-/** AI SEO values are explicit editor choices and therefore replace only their accepted fields. */
-export function applyAcceptedSeoSuggestion(
-  values: ContentFormValues,
-  suggestion: ArticleSeoSuggestion,
-  fields: readonly ArticleSeoSuggestionField[],
-): ContentFormValues {
-  const next = { ...values };
-  for (const field of fields) next[field] = suggestion[field];
   return next;
 }
 
@@ -118,11 +128,12 @@ export function articleAiSuggestionError(error: unknown): ArticleAiSuggestionErr
   }
 
   const messages: Record<number, string> = {
-    400: "لا يمكن إنشاء الاقتراحات من النسخة المحفوظة الحالية للمقال. راجع محتواه ثم حاول مرة أخرى.",
+    400: "تعذّر إنشاء اقتراحات من محتوى المقال الحالي. راجع الحقول ثم حاول مرة أخرى.",
     401: "انتهت الجلسة. سجّل الدخول مجددًا ثم أعد المحاولة.",
     403: "لا تملك صلاحية استخدام تحسين المحتوى بالذكاء الاصطناعي.",
-    404: "لم يُعثر على المقال المحفوظ المطلوب لتحسينه.",
-    413: "حجم المحتوى المحفوظ يتجاوز الحد الآمن لخدمة التحسين.",
+    404: "لم تعد خدمة تحسين المقال متاحة للمورد المطلوب.",
+    413: "حجم محتوى المقال يتجاوز الحد الآمن لخدمة التحسين.",
+    415: "صيغة محتوى المقال غير مدعومة لخدمة التحسين.",
     429: "تم تجاوز حد طلبات تحسين المحتوى. حاول لاحقًا.",
     502: "أعاد مزود الذكاء الاصطناعي اقتراحًا غير صالح؛ لم تُغيَّر أي حقول.",
     503: "خدمة تحسين المحتوى بالذكاء الاصطناعي غير متاحة حاليًا.",

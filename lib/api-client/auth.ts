@@ -2,6 +2,7 @@ import type { AxiosRequestConfig } from "axios";
 
 import { apiClient } from "@/lib/api-client/client";
 import { isRequestCancelled } from "@/lib/api-client/error";
+import { registerSessionRefreshHandler, TerminalSessionRecoveryError } from "@/lib/api-client/session-recovery";
 import { z } from "zod";
 import { changePasswordSchema, ChangePasswordError, safePasswordError, type ChangePasswordRequest } from "@/lib/change-password";
 
@@ -65,7 +66,7 @@ function hasHttpStatus(error: unknown, status: number): boolean {
 
 export function isUnauthenticatedSessionError(error: unknown): boolean {
   return (
-    error instanceof UnauthenticatedSessionError || hasHttpStatus(error, 401)
+    error instanceof UnauthenticatedSessionError || error instanceof TerminalSessionRecoveryError || hasHttpStatus(error, 401)
   );
 }
 
@@ -108,6 +109,11 @@ export function refreshSession(): Promise<AuthenticatedUser> {
 
   return refreshInFlight;
 }
+
+// Install the shared browser response recovery after `refreshSession` is
+// initialized. Auth endpoints themselves are explicitly excluded, preventing
+// recursive refresh attempts.
+registerSessionRefreshHandler(refreshSession);
 
 /**
  * Safely restores a browser cookie session. A refresh is attempted only after

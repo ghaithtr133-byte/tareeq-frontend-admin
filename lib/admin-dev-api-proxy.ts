@@ -206,6 +206,12 @@ export function getAllowedDevApiEndpoint(segments: readonly string[]): AllowedDe
     return undefined;
   }
 
+  // These deployed Gemini routes operate on unsaved form values. They are not
+  // UUID detail routes, so keep them before the article detail allowlist.
+  if (resource === "articles" && segments.length === 3 && ["content-suggestions", "seo-suggestions"].includes(segments[2])) {
+    return { path: `/admin/articles/${segments[2]}`, methods: ["POST", "OPTIONS"] };
+  }
+
   if (resource === "articles" && UUID_PATTERN.test(segments[2] ?? "")) {
     if (segments.length === 3) {
       return { path: `/admin/articles/${segments[2]}`, methods: ["GET", "PATCH", "DELETE", "OPTIONS"] };
