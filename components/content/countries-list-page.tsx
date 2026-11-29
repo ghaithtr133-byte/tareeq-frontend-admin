@@ -9,15 +9,13 @@ import { ContentHardDeleteDialog } from "@/components/content/content-hard-delet
 import { normalizeApiError } from "@/lib/api-client/error";
 import { ErrorState } from "@/components/dashboard/states";
 import { DebouncedSearchBar } from "@/components/ui/debounced-search-bar";
+import { NumberedPagination } from "@/components/ui/numbered-pagination";
+import { activateRecordNavigation } from "@/components/ui/record-navigation";
 import { SwitchToggle } from "@/components/ui/switch-toggle";
 import {
-  BookOpenIcon,
   CheckIcon,
   ChevronDownIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
   InboxIcon,
-  MoreVerticalIcon,
   NavigationIcon,
   PencilIcon,
   PlusIcon,
@@ -39,7 +37,6 @@ import {
   COUNTRY_STATUS_FILTER_OPTIONS,
   countryFlagFromCode,
   countryPublicationStatusLabel,
-  formatCountriesPaginationSummary,
   formatCountryAddedDate,
   hasActiveCountriesFilters,
   isSafeCountryThumbnailUrl,
@@ -135,123 +132,42 @@ function CountryThumbnail({
 
 function CountryRowActions({
   country,
-  preferDropUp = false,
   isUpdating,
   onToggleFeatured,
   canHardDelete,
   onDelete,
 }: {
   country: Country;
-  preferDropUp?: boolean;
   isUpdating: boolean;
   onToggleFeatured: (country: Country) => void;
   canHardDelete: boolean;
   onDelete: (country: Country) => void;
 }) {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!menuOpen) return;
-
-    function handleOutside(event: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setMenuOpen(false);
-      }
-    }
-
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setMenuOpen(false);
-      }
-    }
-
-    document.addEventListener("mousedown", handleOutside);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", handleOutside);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [menuOpen]);
-
   return (
-    <div ref={containerRef} className="relative inline-flex items-center gap-1.5">
+    <div className="inline-flex items-center gap-1.5">
       <Link
         href={`/admin/countries/${country.id}`}
-        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 text-[13px] font-semibold text-[var(--navy)] transition-colors hover:border-[var(--navy)] hover:bg-[var(--navy)] hover:text-white whitespace-nowrap"
+        aria-label={`تعديل ${country.nameAr}`}
+        title={`تعديل ${country.nameAr}`}
+        className="inline-flex size-9 items-center justify-center rounded-lg border border-[var(--line)] bg-white text-[var(--navy)] transition-colors hover:border-[var(--navy)] hover:bg-[var(--navy)] hover:text-white"
       >
-        <PencilIcon className="size-3.5" />
-        <span>تعديل</span>
+        <PencilIcon className="size-4" />
       </Link>
-
       <button
         type="button"
-        aria-haspopup="menu"
-        aria-expanded={menuOpen}
-        aria-label={`خيارات إضافية لدولة ${country.nameAr}`}
+        aria-label={country.featured ? `إلغاء تمييز ${country.nameAr}` : `تمييز ${country.nameAr}`}
+        title={country.featured ? "إلغاء التمييز" : "تمييز الدولة"}
         disabled={isUpdating}
-        onClick={() => setMenuOpen((open) => !open)}
-        className={`inline-flex size-9 items-center justify-center rounded-lg border transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-          menuOpen
-            ? "border-[var(--gold)] bg-[var(--gold-soft)]/50 text-[var(--navy)]"
-            : "border-[var(--line)] bg-white text-[var(--muted)] hover:border-[var(--line-strong)] hover:bg-slate-50 hover:text-[var(--navy)]"
-        }`}
+        onClick={() => onToggleFeatured(country)}
+        className="inline-flex size-9 items-center justify-center rounded-lg border border-[var(--line)] bg-white text-[var(--muted)] transition-colors hover:border-[var(--gold)] hover:bg-[var(--gold-soft)]/50 hover:text-[var(--navy)] disabled:cursor-wait disabled:opacity-50"
       >
         {isUpdating ? (
           <SpinnerIcon className="size-4 animate-spin text-[var(--gold-dark)]" />
         ) : (
-          <MoreVerticalIcon className="size-4" />
+          <StarIcon className={`size-4 ${country.featured ? "fill-[var(--gold)] text-[var(--gold)]" : "text-[var(--muted)]"}`} />
         )}
       </button>
-
-      {menuOpen ? (
-        <div
-          role="menu"
-          aria-label={`إجراءات ${country.nameAr}`}
-          className={`absolute left-0 z-30 w-48 rounded-xl border border-[var(--line)] bg-white p-1.5 shadow-[var(--shadow-dropdown)] ${
-            preferDropUp ? "bottom-[calc(100%+0.375rem)]" : "top-[calc(100%+0.375rem)]"
-          }`}
-        >
-          <Link
-            href={`/admin/countries/${country.id}#content-details`}
-            role="menuitem"
-            onClick={() => setMenuOpen(false)}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-right text-[13px] font-medium text-[var(--navy)] transition-colors hover:bg-slate-50"
-          >
-            <BookOpenIcon className="size-4 shrink-0 text-[var(--muted)]" />
-            <span>إدارة دليل الدراسة</span>
-          </Link>
-
-          <button
-            type="button"
-            role="menuitem"
-            disabled={isUpdating}
-            onClick={() => {
-              setMenuOpen(false);
-              onToggleFeatured(country);
-            }}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-right text-[13px] font-medium text-[var(--navy)] transition-colors hover:bg-slate-50 disabled:opacity-50"
-          >
-            <StarIcon
-              className={`size-4 shrink-0 ${
-                country.featured ? "fill-[var(--gold)] text-[var(--gold)]" : "text-[var(--muted)]"
-              }`}
-            />
-            <span>{country.featured ? "إلغاء التمييز" : "تمييز الدولة"}</span>
-          </button>
-          {canHardDelete ? (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => { setMenuOpen(false); onDelete(country); }}
-              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-right text-[13px] font-medium text-red-700 transition-colors hover:bg-red-50"
-            >
-              <TrashIcon className="size-4 shrink-0" />
-              <span>حذف نهائي</span>
-            </button>
-          ) : null}
-        </div>
-      ) : null}
+      {canHardDelete ? <button type="button" aria-label={`حذف ${country.nameAr}`} title="حذف نهائي" onClick={() => onDelete(country)} className="inline-flex size-9 items-center justify-center rounded-lg border border-red-200 bg-white text-red-700 transition-colors hover:bg-red-50"><TrashIcon className="size-4" /></button> : null}
     </div>
   );
 }
@@ -452,9 +368,6 @@ export function CountriesListPage({ searchParams }: { searchParams: ListSearchPa
   }, [mobileList.data?.pages]);
   const items = desktop ? desktopItems : mobileItems;
   const pagination = list.data?.pagination;
-  const paginationSummary = pagination
-    ? formatCountriesPaginationSummary(pagination.page, pagination.limit, pagination.total)
-    : null;
   const isPending = desktop ? list.isPending : mobileList.isPending;
   const isError = desktop ? list.isError : mobileList.isError;
   const retry = desktop ? () => void list.refetch() : () => void mobileList.refetch();
@@ -608,7 +521,7 @@ export function CountriesListPage({ searchParams }: { searchParams: ListSearchPa
                   <th scope="col" className="rounded-tr-2xl px-5 py-3.5">
                     الدولة
                   </th>
-                  <th scope="col" className="px-4 py-3.5 whitespace-nowrap">
+                  <th scope="col" className="hidden px-4 py-3.5 whitespace-nowrap lg:table-cell">
                     حالة النشر
                   </th>
                   <th scope="col" className="px-4 py-3.5 whitespace-nowrap">
@@ -623,10 +536,14 @@ export function CountriesListPage({ searchParams }: { searchParams: ListSearchPa
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--line)] text-[15px]">
-                {items.map((country, index) => (
+                {items.map((country) => (
                   <tr
                     key={country.id}
-                    className="transition-colors hover:bg-[var(--surface-subtle)]/80"
+                    tabIndex={0}
+                    aria-label={`فتح ${country.nameAr}`}
+                    onClick={(event) => activateRecordNavigation(event, () => router.push(`/admin/countries/${country.id}`))}
+                    onKeyDown={(event) => activateRecordNavigation(event, () => router.push(`/admin/countries/${country.id}`))}
+                    className="cursor-pointer transition-colors hover:bg-[var(--surface-subtle)]/80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--gold)]"
                   >
                     <td className="px-5 py-3.5 align-middle">
                       <div className="flex min-w-0 items-center gap-3">
@@ -648,14 +565,13 @@ export function CountriesListPage({ searchParams }: { searchParams: ListSearchPa
                       <CountryFeaturedIndicator featured={country.featured} />
                     </td>
 
-                    <td className="px-4 py-3.5 align-middle text-[14px] text-[var(--muted)] tabular-nums whitespace-nowrap">
+                    <td className="hidden px-4 py-3.5 align-middle text-[14px] text-[var(--muted)] tabular-nums whitespace-nowrap lg:table-cell">
                       {formatCountryAddedDate(country.createdAt)}
                     </td>
 
                     <td className="px-5 py-3.5 text-left align-middle whitespace-nowrap">
                       <CountryRowActions
                         country={country}
-                        preferDropUp={items.length > 2 && index >= items.length - 2}
                         isUpdating={updatingId === country.id}
                         onToggleFeatured={(target) => void handleToggleFeatured(target)}
                         canHardDelete={canHardDelete}
@@ -670,10 +586,14 @@ export function CountriesListPage({ searchParams }: { searchParams: ListSearchPa
 
           {/* Mobile Compact Cards (< 768px) */}
           <div className="space-y-3 md:hidden">
-            {items.map((country, index) => (
+            {items.map((country) => (
               <article
                 key={country.id}
-                className="space-y-3 rounded-2xl border border-[var(--line)] bg-white p-4 shadow-[var(--shadow-card)]"
+                tabIndex={0}
+                aria-label={`فتح ${country.nameAr}`}
+                onClick={(event) => activateRecordNavigation(event, () => router.push(`/admin/countries/${country.id}`))}
+                onKeyDown={(event) => activateRecordNavigation(event, () => router.push(`/admin/countries/${country.id}`))}
+                className="cursor-pointer space-y-3 rounded-2xl border border-[var(--line)] bg-white p-4 shadow-[var(--shadow-card)] transition-colors hover:border-[var(--gold)]/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--gold)]"
               >
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex min-w-0 items-center gap-3">
@@ -692,7 +612,6 @@ export function CountriesListPage({ searchParams }: { searchParams: ListSearchPa
                   <CountryFeaturedIndicator featured={country.featured} />
                   <CountryRowActions
                     country={country}
-                    preferDropUp={items.length > 2 && index >= items.length - 2}
                     isUpdating={updatingId === country.id}
                     onToggleFeatured={(target) => void handleToggleFeatured(target)}
                     canHardDelete={canHardDelete}
@@ -704,58 +623,15 @@ export function CountriesListPage({ searchParams }: { searchParams: ListSearchPa
           </div>
 
           {/* Pagination Footer */}
-          {desktop && pagination && paginationSummary ? (
-            <nav
-              aria-label="صفحات الدول"
-              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--line)] bg-white px-4 py-3 text-sm shadow-[var(--shadow-card)]"
-            >
-              <p className="text-[13px] font-medium text-[var(--muted)] sm:text-sm">
-                عرض{" "}
-                <bdi dir="ltr" className="font-bold text-[var(--navy)] tabular-nums">
-                  {paginationSummary.rangeText}
-                </bdi>{" "}
-                من أصل{" "}
-                <strong className="font-bold text-[var(--navy)] tabular-nums">
-                  {paginationSummary.total}
-                </strong>{" "}
-                دولة
-              </p>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    applyPatch(
-                      { page: pagination.page - 1 },
-                      { resetPage: false },
-                    )
-                  }
-                  disabled={pagination.page <= 1 || list.isFetching}
-                  className="inline-flex h-9 items-center gap-1 rounded-lg border border-[var(--line)] bg-white px-3 text-[13px] font-semibold text-[var(--navy)] transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
-                >
-                  <ChevronRightIcon className="size-4" />
-                  <span>السابق</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    applyPatch(
-                      { page: pagination.page + 1 },
-                      { resetPage: false },
-                    )
-                  }
-                  disabled={
-                    pagination.page >= Math.max(pagination.totalPages, 1) ||
-                    list.isFetching
-                  }
-                  className="inline-flex h-9 items-center gap-1 rounded-lg border border-[var(--line)] bg-white px-3 text-[13px] font-semibold text-[var(--navy)] transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
-                >
-                  <span>التالي</span>
-                  <ChevronLeftIcon className="size-4" />
-                </button>
-              </div>
-            </nav>
+          {desktop && pagination ? (
+            <NumberedPagination
+              page={pagination.page}
+              totalPages={pagination.totalPages}
+              total={pagination.total}
+              itemLabel="دولة"
+              isFetching={list.isFetching}
+              onPageChange={(page) => applyPatch({ page }, { resetPage: false })}
+            />
           ) : null}
           {desktop === false ? (
             <div className="space-y-3 md:hidden">

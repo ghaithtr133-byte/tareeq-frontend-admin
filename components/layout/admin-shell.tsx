@@ -59,13 +59,15 @@ function BrandMark({ collapsed = false }: { collapsed?: boolean }) {
   return (
     <Link
       href="/admin"
-      className={`flex items-center gap-3 rounded-xl py-1 focus-visible:outline-offset-4 ${collapsed ? "justify-center" : ""}`}
+      className={`flex items-center gap-3 rounded-xl py-1 focus-visible:outline-offset-4 ${
+        collapsed ? "justify-center" : "justify-center xl:justify-start"
+      }`}
       title="طريق أكاديمي — لوحة الإدارة"
       aria-label="طريق أكاديمي — لوحة الإدارة"
     >
       <AdminLogo compact={collapsed} />
       {!collapsed ? (
-        <span className="min-w-0">
+        <span className="hidden min-w-0 xl:block">
           <span className="block truncate text-base font-bold tracking-tight text-white">طريق أكاديمي</span>
           <span className="block truncate text-[11px] font-medium text-slate-300">بوابة الإدارة</span>
         </span>
@@ -97,18 +99,20 @@ function Sidebar({
 
   return (
     <aside
-      className={`flex h-full flex-col overflow-hidden bg-[var(--navy)] text-white transition-[width] duration-200 ${collapsed ? "w-[76px] px-2.5 py-5" : "w-68 px-3.5 py-5"}`}
+      className={`flex h-full flex-col overflow-hidden bg-[var(--navy)] text-white transition-[width] duration-200 ${
+        collapsed ? "w-[76px] px-2.5 py-5" : "w-[76px] px-2.5 py-5 xl:w-68 xl:px-3.5"
+      }`}
       aria-label="التنقل الإداري"
     >
-      <div className={`shrink-0 border-b border-white/10 pb-4 ${collapsed ? "px-0.5" : "px-2"}`}>
+      <div className={`shrink-0 border-b border-white/10 pb-4 ${collapsed ? "px-0.5" : "px-0.5 xl:px-2"}`}>
         <BrandMark collapsed={collapsed} />
       </div>
 
-      <nav className="mt-4 min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain pl-0.5" aria-label="الأقسام">
+      <nav className="mt-4 min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain pl-0.5 [scrollbar-width:thin]" aria-label="الأقسام">
         {groupedItems.map((section) => (
           <div key={section.group}>
             {!collapsed ? (
-              <p className="mb-1.5 px-3 text-[11px] font-semibold text-slate-400">{section.label}</p>
+              <p className="mb-1.5 hidden px-3 text-[11px] font-semibold text-slate-400 xl:block">{section.label}</p>
             ) : (
               <div className="mx-3 mb-2 border-t border-white/10 first:hidden" aria-hidden="true" />
             )}
@@ -123,12 +127,12 @@ function Sidebar({
                         aria-disabled="true"
                         title={`${item.label} — ملغاة`}
                         className={`flex cursor-not-allowed items-center rounded-xl text-sm font-medium text-slate-400 opacity-70 ${
-                          collapsed ? "justify-center px-2 py-2.5" : "gap-3 px-3 py-2.5"
+                          collapsed ? "justify-center px-2 py-2.5" : "justify-center px-2 py-2.5 xl:justify-start xl:gap-3 xl:px-3"
                         }`}
                       >
                         <NavigationIcon item={item.id} className="size-[18px] shrink-0 text-slate-400" />
                         {!collapsed ? (
-                          <span className="flex min-w-0 items-center gap-2">
+                          <span className="hidden min-w-0 items-center gap-2 xl:flex">
                             <span className="truncate">{item.label}</span>
                             <span className="rounded-md border border-white/15 px-1.5 py-0.5 text-[10px] font-bold text-slate-300">
                               ملغاة
@@ -140,11 +144,11 @@ function Sidebar({
                       <Link
                         href={item.href}
                         onClick={onNavigate}
-                        title={collapsed ? item.label : undefined}
+                        title={item.label}
                         aria-label={collapsed ? item.label : undefined}
                         aria-current={active ? "page" : undefined}
                         className={`group flex items-center rounded-xl text-sm transition-colors duration-150 ${
-                          collapsed ? "justify-center px-2 py-2.5" : "gap-3 px-3 py-2.5"
+                          collapsed ? "justify-center px-2 py-2.5" : "justify-center px-2 py-2.5 xl:justify-start xl:gap-3 xl:px-3"
                         } ${
                           active
                             ? "bg-white/14 font-semibold text-white shadow-xs ring-1 ring-white/15"
@@ -157,7 +161,7 @@ function Sidebar({
                             active ? "text-[var(--gold-soft)]" : "text-slate-300 group-hover:text-white"
                           }`}
                         />
-                        {!collapsed ? <span className="truncate">{item.label}</span> : null}
+                        {!collapsed ? <span className="hidden truncate xl:block">{item.label}</span> : null}
                       </Link>
                     )}
                   </li>
@@ -170,19 +174,22 @@ function Sidebar({
 
       <div
         className={`mt-4 shrink-0 rounded-xl border border-white/10 bg-white/5 text-xs text-slate-300 ${
-          collapsed ? "flex justify-center p-2.5" : "px-3 py-2.5"
+          collapsed ? "flex justify-center p-2.5" : "flex justify-center p-2.5 xl:block xl:px-3 xl:py-2.5"
         }`}
         title={`الدور المعتمد من الخادم: ${user.role}`}
       >
         {collapsed ? (
           <ShieldCheckIcon className="size-4 text-[var(--gold-soft)]" />
         ) : (
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-slate-300">{getRoleLabel(user.role)}</span>
-            <span dir="ltr" className="font-mono text-[11px] font-medium text-white/90">
-              {user.role}
-            </span>
-          </div>
+          <>
+            <ShieldCheckIcon className="size-4 text-[var(--gold-soft)] xl:hidden" />
+            <div className="hidden items-center justify-between gap-2 xl:flex">
+              <span className="text-slate-300">{getRoleLabel(user.role)}</span>
+              <span dir="ltr" className="font-mono text-[11px] font-medium text-white/90">
+                {user.role}
+              </span>
+            </div>
+          </>
         )}
       </div>
     </aside>
@@ -276,8 +283,8 @@ export function AdminShell({
 
   return (
     <div
-      className={`min-h-dvh bg-[var(--background)] lg:grid ${
-        sidebarCollapsed ? "lg:grid-cols-[76px_minmax(0,1fr)]" : "lg:grid-cols-[17rem_minmax(0,1fr)]"
+      className={`min-h-dvh bg-[var(--background)] lg:grid lg:grid-cols-[76px_minmax(0,1fr)] ${
+        sidebarCollapsed ? "xl:grid-cols-[76px_minmax(0,1fr)]" : "xl:grid-cols-[17rem_minmax(0,1fr)]"
       }`}
     >
       <div className="hidden lg:block lg:bg-[var(--navy)]">

@@ -15,6 +15,8 @@ import { normalizeApiError } from "@/lib/api-client/error";
 import { useScholarshipOptionCatalog } from "@/components/content/scholarship-options-modal";
 import { ErrorState } from "@/components/dashboard/states";
 import { DebouncedSearchBar } from "@/components/ui/debounced-search-bar";
+import { NumberedPagination } from "@/components/ui/numbered-pagination";
+import { activateRecordNavigation } from "@/components/ui/record-navigation";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { SortableTableHeader } from "@/components/ui/sortable-table-header";
 import { SwitchToggle } from "@/components/ui/switch-toggle";
@@ -22,8 +24,6 @@ import {
   CalendarIcon,
   CheckIcon,
   ChevronDownIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
   HelpCircleIcon,
   InboxIcon,
   MoreVerticalIcon,
@@ -48,7 +48,6 @@ import {
   countActiveScholarshipsSecondaryFilters,
   formatScholarshipDeadline,
   formatScholarshipUpdatedAt,
-  formatScholarshipsPaginationSummary,
   hasActiveScholarshipsFilters,
   parseScholarshipsListFilters,
   scholarshipApplicationStatusLabel,
@@ -69,7 +68,7 @@ const applicationBadgeStyles: Record<ScholarshipApplicationStatus, string> = {
 function useDesktopLayout() {
   const [desktop, setDesktop] = useState<boolean | undefined>();
   useEffect(() => {
-    const media = window.matchMedia("(min-width: 1024px)");
+    const media = window.matchMedia("(min-width: 768px)");
     const update = () => setDesktop(media.matches);
     update();
     media.addEventListener("change", update);
@@ -172,11 +171,25 @@ function ScholarshipRowActions({
     <div ref={containerRef} className="relative inline-flex items-center gap-1.5">
       <Link
         href={`/admin/scholarships/${scholarship.id}`}
-        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 text-[13px] font-semibold text-[var(--navy)] transition-colors hover:border-[var(--navy)] hover:bg-[var(--navy)] hover:text-white whitespace-nowrap"
+        aria-label={`تعديل ${scholarship.titleAr}`}
+        title={`تعديل ${scholarship.titleAr}`}
+        className="inline-flex size-9 items-center justify-center rounded-lg border border-[var(--line)] bg-white text-[var(--navy)] transition-colors hover:border-[var(--navy)] hover:bg-[var(--navy)] hover:text-white"
       >
-        <PencilIcon className="size-3.5" />
-        <span>تعديل</span>
+        <PencilIcon className="size-4" />
       </Link>
+
+      <button
+        type="button"
+        disabled={isUpdating}
+        onClick={() => onToggleFeatured(scholarship)}
+        aria-label={scholarship.featured ? `إلغاء تمييز ${scholarship.titleAr}` : `تمييز ${scholarship.titleAr}`}
+        title={scholarship.featured ? "إلغاء التمييز" : "تمييز المنحة"}
+        className="inline-flex size-9 items-center justify-center rounded-lg border border-[var(--line)] bg-white text-[var(--muted)] transition-colors hover:border-[var(--gold)] hover:bg-[var(--gold-soft)]/50 disabled:cursor-wait disabled:opacity-50"
+      >
+        {isUpdating ? <SpinnerIcon className="size-4 animate-spin text-[var(--gold-dark)]" /> : <StarIcon className={`size-4 ${scholarship.featured ? "fill-[var(--gold)] text-[var(--gold)]" : "text-[var(--muted)]"}`} />}
+      </button>
+
+      {canHardDelete ? <button type="button" onClick={() => onDelete(scholarship)} aria-label={`حذف ${scholarship.titleAr}`} title="حذف نهائي" className="inline-flex size-9 items-center justify-center rounded-lg border border-red-200 bg-white text-red-700 transition-colors hover:bg-red-50"><TrashIcon className="size-4" /></button> : null}
 
       <button
         type="button"
@@ -216,34 +229,6 @@ function ScholarshipRowActions({
             <span>الأسئلة الشائعة للمنحة</span>
           </Link>
 
-          <button
-            type="button"
-            role="menuitem"
-            disabled={isUpdating}
-            onClick={() => {
-              setMenuOpen(false);
-              onToggleFeatured(scholarship);
-            }}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-right text-[13px] font-medium text-[var(--navy)] transition-colors hover:bg-slate-50 disabled:opacity-50"
-          >
-            <StarIcon
-              className={`size-4 shrink-0 ${
-                scholarship.featured ? "fill-[var(--gold)] text-[var(--gold)]" : "text-[var(--muted)]"
-              }`}
-            />
-            <span>{scholarship.featured ? "إلغاء التمييز" : "تمييز المنحة"}</span>
-          </button>
-          {canHardDelete ? (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => { setMenuOpen(false); onDelete(scholarship); }}
-              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-right text-[13px] font-medium text-red-700 transition-colors hover:bg-red-50"
-            >
-              <TrashIcon className="size-4 shrink-0" />
-              <span>حذف نهائي</span>
-            </button>
-          ) : null}
         </div>
       ) : null}
     </div>
@@ -254,7 +239,7 @@ function ScholarshipsTableSkeleton() {
   return (
     <div aria-busy="true" aria-label="جارٍ تحميل المنح الدراسية">
       {/* Desktop Table Skeleton */}
-      <div className="hidden overflow-hidden rounded-2xl border border-[var(--line)] bg-white shadow-[var(--shadow-card)] lg:block">
+      <div className="hidden overflow-hidden rounded-2xl border border-[var(--line)] bg-white shadow-[var(--shadow-card)] md:block">
         <div className="grid grid-cols-12 items-center gap-3 border-b border-[var(--line)] bg-[var(--surface-subtle)] px-4 py-3.5">
           <div className="col-span-4 h-3.5 w-20 animate-pulse rounded bg-slate-200/80" />
           <div className="col-span-2 h-3.5 w-24 animate-pulse rounded bg-slate-200/80" />
@@ -295,7 +280,7 @@ function ScholarshipsTableSkeleton() {
       </div>
 
       {/* Mobile & Tablet Card Skeleton */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:hidden">
+      <div className="grid gap-3 sm:grid-cols-2 md:hidden">
         {Array.from({ length: 4 }).map((_, index) => (
           <div
             key={index}
@@ -519,9 +504,6 @@ export function ScholarshipsListPage({ searchParams }: { searchParams: ListSearc
   }, [mobileList.data?.pages]);
   const items = desktop ? desktopItems : mobileItems;
   const pagination = list.data?.pagination;
-  const paginationSummary = pagination
-    ? formatScholarshipsPaginationSummary(pagination.page, pagination.limit, pagination.total)
-    : null;
   const isPending = desktop ? list.isPending : mobileList.isPending;
   const isError = desktop ? list.isError : mobileList.isError;
   const retry = desktop ? () => void list.refetch() : () => void mobileList.refetch();
@@ -617,7 +599,7 @@ export function ScholarshipsListPage({ searchParams }: { searchParams: ListSearc
             searchPlaceholder="ابحث في حالات التقديم..."
           />
 
-          <div className="lg:hidden">
+          <div className="md:hidden">
             <SearchableSelect
               id="scholarships-sort-filter"
               label="ترتيب حسب"
@@ -781,7 +763,7 @@ export function ScholarshipsListPage({ searchParams }: { searchParams: ListSearc
       {!isPending && !(isError && items.length === 0) && items.length > 0 ? (
         <>
           {/* Desktop 6-Column Table */}
-          <div className="hidden rounded-2xl border border-[var(--line)] bg-white shadow-[var(--shadow-card)] lg:block">
+          <div className="hidden rounded-2xl border border-[var(--line)] bg-white shadow-[var(--shadow-card)] md:block">
             <table className="w-full border-collapse text-right">
               <thead className="border-b border-[var(--line)] bg-[var(--surface-subtle)] text-[13px] font-semibold text-[var(--muted)]">
                 <tr>
@@ -797,9 +779,9 @@ export function ScholarshipsListPage({ searchParams }: { searchParams: ListSearc
                     active={filters.sort === "deadline"}
                     direction="ascending"
                     onSort={() => applyPatch({ sort: "deadline" })}
-                    className="px-3.5 py-3.5 xl:px-4"
+                    className="hidden px-3.5 py-3.5 lg:table-cell xl:px-4"
                   />
-                  <th scope="col" className="px-3.5 py-3.5 whitespace-nowrap xl:px-4">
+                  <th scope="col" className="hidden px-3.5 py-3.5 whitespace-nowrap xl:table-cell xl:px-4">
                     حالة التقديم
                   </th>
                   <th scope="col" className="px-3.5 py-3.5 whitespace-nowrap xl:px-4">
@@ -825,7 +807,11 @@ export function ScholarshipsListPage({ searchParams }: { searchParams: ListSearc
                   return (
                     <tr
                       key={scholarship.id}
-                      className="transition-colors hover:bg-[var(--surface-subtle)]/80"
+                      tabIndex={0}
+                      aria-label={`فتح ${scholarship.titleAr}`}
+                      onClick={(event) => activateRecordNavigation(event, () => router.push(`/admin/scholarships/${scholarship.id}`))}
+                      onKeyDown={(event) => activateRecordNavigation(event, () => router.push(`/admin/scholarships/${scholarship.id}`))}
+                      className="cursor-pointer transition-colors hover:bg-[var(--surface-subtle)]/80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--gold)]"
                     >
                       <td className="max-w-[300px] px-4 py-3.5 align-middle xl:max-w-sm xl:px-5">
                         <div className="min-w-0 space-y-1">
@@ -852,7 +838,7 @@ export function ScholarshipsListPage({ searchParams }: { searchParams: ListSearc
                         </div>
                       </td>
 
-                      <td className="px-3.5 py-3.5 align-middle xl:px-4">
+                      <td className="hidden px-3.5 py-3.5 align-middle lg:table-cell xl:px-4">
                         <ScholarshipDeadlineCell verifiedDeadline={scholarship.verifiedDeadline} />
                       </td>
 
@@ -864,7 +850,7 @@ export function ScholarshipsListPage({ searchParams }: { searchParams: ListSearc
                         <PublicationStatusBadge status={scholarship.status} />
                       </td>
 
-                      <td className="px-3.5 py-3.5 align-middle text-[14px] text-[var(--muted)] tabular-nums whitespace-nowrap xl:px-4">
+                      <td className="hidden px-3.5 py-3.5 align-middle text-[14px] text-[var(--muted)] tabular-nums whitespace-nowrap xl:table-cell xl:px-4">
                         {formatScholarshipUpdatedAt(scholarship.updatedAt)}
                       </td>
 
@@ -886,7 +872,7 @@ export function ScholarshipsListPage({ searchParams }: { searchParams: ListSearc
           </div>
 
           {/* Mobile & Tablet Compact Cards (< 1024px) */}
-          <div className="grid gap-3 sm:grid-cols-2 lg:hidden">
+          <div className="grid gap-3 sm:grid-cols-2 md:hidden">
             {mobileItems.map((scholarship, index) => {
               const effectiveAppStatus =
                 scholarship.effectiveApplicationStatus ?? scholarship.applicationStatus;
@@ -898,7 +884,11 @@ export function ScholarshipsListPage({ searchParams }: { searchParams: ListSearc
               return (
                 <article
                   key={scholarship.id}
-                  className="flex flex-col justify-between gap-3 rounded-2xl border border-[var(--line)] bg-white p-4 shadow-[var(--shadow-card)]"
+                  tabIndex={0}
+                  aria-label={`فتح ${scholarship.titleAr}`}
+                  onClick={(event) => activateRecordNavigation(event, () => router.push(`/admin/scholarships/${scholarship.id}`))}
+                  onKeyDown={(event) => activateRecordNavigation(event, () => router.push(`/admin/scholarships/${scholarship.id}`))}
+                  className="flex cursor-pointer flex-col justify-between gap-3 rounded-2xl border border-[var(--line)] bg-white p-4 shadow-[var(--shadow-card)] transition-colors hover:border-[var(--gold)]/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--gold)]"
                 >
                   <div className="space-y-2.5">
                     <div className="flex items-start justify-between gap-2.5">
@@ -952,72 +942,18 @@ export function ScholarshipsListPage({ searchParams }: { searchParams: ListSearc
           </div>
 
           {/* Pagination Footer (Fixed limit=12, No page-size selector) */}
-          {desktop && pagination && paginationSummary ? (
-            <nav
-              aria-label="صفحات المنح الدراسية"
-              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--line)] bg-white px-4 py-3 text-sm shadow-[var(--shadow-card)]"
-            >
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] font-medium text-[var(--muted)] sm:text-sm">
-                <span>
-                  عرض{" "}
-                  <bdi dir="ltr" className="font-bold text-[var(--navy)] tabular-nums">
-                    {paginationSummary.rangeText}
-                  </bdi>{" "}
-                  من أصل{" "}
-                  <strong className="font-bold text-[var(--navy)] tabular-nums">
-                    {paginationSummary.total}
-                  </strong>{" "}
-                  منحة
-                </span>
-                <span aria-hidden="true" className="text-[var(--line-strong)]">
-                  ·
-                </span>
-                <span className="tabular-nums">
-                  صفحة <strong className="font-bold text-[var(--navy)]">{pagination.page}</strong> من{" "}
-                  <strong className="font-bold text-[var(--navy)]">
-                    {Math.max(pagination.totalPages, 1)}
-                  </strong>
-                </span>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    applyPatch(
-                      { page: pagination.page - 1 },
-                      { resetPage: false },
-                    )
-                  }
-                  disabled={pagination.page <= 1 || list.isFetching}
-                  className="inline-flex h-9 items-center gap-1 rounded-lg border border-[var(--line)] bg-white px-3 text-[13px] font-semibold text-[var(--navy)] transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
-                >
-                  <ChevronRightIcon className="size-4" />
-                  <span>السابق</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    applyPatch(
-                      { page: pagination.page + 1 },
-                      { resetPage: false },
-                    )
-                  }
-                  disabled={
-                    pagination.page >= Math.max(pagination.totalPages, 1) ||
-                    list.isFetching
-                  }
-                  className="inline-flex h-9 items-center gap-1 rounded-lg border border-[var(--line)] bg-white px-3 text-[13px] font-semibold text-[var(--navy)] transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
-                >
-                  <span>التالي</span>
-                  <ChevronLeftIcon className="size-4" />
-                </button>
-              </div>
-            </nav>
+          {desktop && pagination ? (
+            <NumberedPagination
+              page={pagination.page}
+              totalPages={pagination.totalPages}
+              total={pagination.total}
+              itemLabel="منحة"
+              isFetching={list.isFetching}
+              onPageChange={(page) => applyPatch({ page }, { resetPage: false })}
+            />
           ) : null}
           {desktop === false ? (
-            <div className="space-y-3 lg:hidden">
+            <div className="space-y-3 md:hidden">
               <div ref={sentinelRef} aria-hidden="true" />
               {mobileList.isFetchingNextPage ? <ScholarshipsTableSkeleton /> : null}
               {mobileList.isError ? (

@@ -95,7 +95,7 @@ export function DebouncedSearchBar({
               flushNow("");
             }
           }}
-          className="h-11 w-full rounded-xl border border-[var(--line)] bg-white pr-10 pl-16 text-[15px] text-[var(--navy)] shadow-[var(--shadow-card)] placeholder:text-[var(--muted)]/85 transition-colors hover:border-[var(--line-strong)] focus:border-[var(--gold)] focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-[var(--muted)]"
+          className="h-11 w-full appearance-none rounded-xl border border-[var(--line)] bg-white pr-10 pl-16 text-[15px] text-[var(--navy)] shadow-[var(--shadow-card)] placeholder:text-[var(--muted)]/85 transition-colors hover:border-[var(--line-strong)] focus:border-[var(--gold)] focus:outline-none [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-[var(--muted)]"
         />
 
         <div className="absolute left-2.5 flex items-center gap-1.5">

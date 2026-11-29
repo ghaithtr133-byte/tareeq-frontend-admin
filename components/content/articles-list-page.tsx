@@ -8,13 +8,13 @@ import type { Article, ArticleListParams, PublicationStatus } from "@/lib/api-cl
 import { ArticleHardDeleteDialog } from "@/components/content/article-hard-delete-dialog";
 import { ErrorState } from "@/components/dashboard/states";
 import { DebouncedSearchBar } from "@/components/ui/debounced-search-bar";
+import { NumberedPagination } from "@/components/ui/numbered-pagination";
+import { activateRecordNavigation } from "@/components/ui/record-navigation";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { SwitchToggle } from "@/components/ui/switch-toggle";
 import {
   CheckIcon,
   ChevronDownIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
   InboxIcon,
   PencilIcon,
   PlusIcon,
@@ -33,7 +33,6 @@ import {
   ARTICLE_STATUS_LABELS,
   buildArticlesFilterUrlParams,
   formatArticleDate,
-  formatArticlesPaginationSummary,
   hasActiveArticlesFilters,
   parseArticlesListFilters,
 } from "@/lib/articles-list-helpers";
@@ -68,7 +67,7 @@ function ArticleRelations({ article }: { article: Article }) {
 function ArticleSkeleton({ mobileOnly = false }: { mobileOnly?: boolean }) {
   return (
     <div aria-busy="true" aria-label={mobileOnly ? "جارٍ تحميل المزيد من المقالات" : "جارٍ تحميل المقالات"}>
-      <div className={`${mobileOnly ? "" : "hidden lg:block"} overflow-hidden rounded-2xl border border-[var(--line)] bg-white shadow-[var(--shadow-card)]`}>
+      <div className={`${mobileOnly ? "" : "hidden md:block"} overflow-hidden rounded-2xl border border-[var(--line)] bg-white shadow-[var(--shadow-card)]`}>
         <div className="divide-y divide-[var(--line)]">
           {Array.from({ length: mobileOnly ? 2 : 5 }).map((_, index) => (
             <div key={index} className="grid min-h-[76px] grid-cols-12 items-center gap-3 px-4 py-3.5">
@@ -81,7 +80,7 @@ function ArticleSkeleton({ mobileOnly = false }: { mobileOnly?: boolean }) {
           ))}
         </div>
       </div>
-      {!mobileOnly ? <div className="grid gap-3 lg:hidden">{Array.from({ length: 5 }).map((_, index) => <div key={index} className="h-44 animate-pulse rounded-2xl border border-[var(--line)] bg-white" />)}</div> : null}
+      {!mobileOnly ? <div className="grid gap-3 md:hidden">{Array.from({ length: 5 }).map((_, index) => <div key={index} className="h-44 animate-pulse rounded-2xl border border-[var(--line)] bg-white" />)}</div> : null}
     </div>
   );
 }
@@ -106,7 +105,7 @@ function ArticlesEmptyState({ filtered, onReset }: { filtered: boolean; onReset:
 function useDesktopLayout() {
   const [desktop, setDesktop] = useState<boolean | undefined>();
   useEffect(() => {
-    const media = window.matchMedia("(min-width: 1024px)");
+    const media = window.matchMedia("(min-width: 768px)");
     const update = () => setDesktop(media.matches);
     update();
     media.addEventListener("change", update);
@@ -229,28 +228,37 @@ export function ArticlesListPage({ searchParams }: { searchParams: ListSearchPar
       {!isPending && !isError && visibleItems.length === 0 ? <ArticlesEmptyState filtered={filtersActive} onReset={reset} /> : null}
 
       {!isPending && !isError && visibleItems.length > 0 ? <>
-        <div className="hidden overflow-hidden rounded-2xl border border-[var(--line)] bg-white shadow-[var(--shadow-card)] lg:block">
-          <table className="w-full min-w-[940px] border-collapse text-right">
+        <div className="hidden overflow-x-auto rounded-2xl border border-[var(--line)] bg-white shadow-[var(--shadow-card)] md:block">
+          <table className="w-full border-collapse text-right">
             <thead className="border-b border-[var(--line)] bg-[var(--surface-subtle)] text-[13px] font-semibold text-[var(--muted)]"><tr>
-              <th scope="col" className="px-4 py-3.5">المقال</th><th scope="col" className="px-4 py-3.5">المحتوى المرتبط</th><th scope="col" className="px-4 py-3.5">حالة النشر</th><th scope="col" className="px-4 py-3.5">تاريخ النشر</th><th scope="col" className="px-4 py-3.5">آخر تحديث</th><th scope="col" className="px-4 py-3.5 text-left">الإجراءات</th>
+              <th scope="col" className="px-4 py-3.5">المقال</th><th scope="col" className="hidden px-4 py-3.5 xl:table-cell">المحتوى المرتبط</th><th scope="col" className="px-4 py-3.5">حالة النشر</th><th scope="col" className="px-4 py-3.5">تاريخ النشر</th><th scope="col" className="hidden px-4 py-3.5 xl:table-cell">آخر تحديث</th><th scope="col" className="px-4 py-3.5 text-left">الإجراءات</th>
             </tr></thead>
-            <tbody className="divide-y divide-[var(--line)]">{desktopItems.map((article) => <tr key={article.id} className="transition-colors hover:bg-[var(--surface-subtle)]/80">
+            <tbody className="divide-y divide-[var(--line)]">{desktopItems.map((article) => <tr key={article.id} tabIndex={0} aria-label={`فتح ${article.titleAr}`} onClick={(event) => activateRecordNavigation(event, () => router.push(`/admin/articles/${article.id}`))} onKeyDown={(event) => activateRecordNavigation(event, () => router.push(`/admin/articles/${article.id}`))} className="cursor-pointer transition-colors hover:bg-[var(--surface-subtle)]/80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--gold)]">
               <td className="max-w-sm px-4 py-3.5"><Link href={`/admin/articles/${article.id}`} className="block truncate font-bold text-[var(--navy)] hover:text-[var(--gold-dark)] hover:underline">{article.titleAr}</Link><div className="mt-1 flex items-center gap-2"><p className="line-clamp-1 text-[13px] text-[var(--muted)]">{article.summaryAr}</p>{article.featured ? <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-[var(--gold-dark)]"><StarIcon className="size-3.5 fill-[var(--gold)] text-[var(--gold)]" />مميز</span> : null}</div></td>
-              <td className="px-4 py-3.5"><ArticleRelations article={article} /></td><td className="px-4 py-3.5"><ArticleStatusBadge status={article.status} /></td><td className="px-4 py-3.5 text-[13px] text-[var(--muted)] tabular-nums">{article.publishedAt ? formatArticleDate(article.publishedAt) : "لم يُنشر"}</td><td className="px-4 py-3.5 text-[13px] text-[var(--muted)] tabular-nums">{formatArticleDate(article.updatedAt)}</td>
-              <td className="px-4 py-3.5 text-left"><div className="flex items-center justify-end gap-2"><Link href={`/admin/articles/${article.id}`} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 text-[13px] font-semibold text-[var(--navy)] hover:border-[var(--navy)] hover:bg-[var(--navy)] hover:text-white"><PencilIcon className="size-3.5" />تعديل</Link>{canHardDelete ? <button type="button" onClick={() => { setNotice(""); setArticleToDelete(article); }} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 text-[13px] font-semibold text-red-700 hover:bg-red-50"><TrashIcon className="size-3.5" />حذف</button> : null}</div></td>
+              <td className="hidden px-4 py-3.5 xl:table-cell"><ArticleRelations article={article} /></td><td className="px-4 py-3.5"><ArticleStatusBadge status={article.status} /></td><td className="px-4 py-3.5 text-[13px] text-[var(--muted)] tabular-nums">{article.publishedAt ? formatArticleDate(article.publishedAt) : "لم يُنشر"}</td><td className="hidden px-4 py-3.5 text-[13px] text-[var(--muted)] tabular-nums xl:table-cell">{formatArticleDate(article.updatedAt)}</td>
+              <td className="px-4 py-3.5 text-left"><div className="flex items-center justify-end gap-1.5"><Link href={`/admin/articles/${article.id}`} aria-label={`تعديل ${article.titleAr}`} title={`تعديل ${article.titleAr}`} className="inline-flex size-9 items-center justify-center rounded-lg border border-[var(--line)] bg-white text-[var(--navy)] transition-colors hover:border-[var(--navy)] hover:bg-[var(--navy)] hover:text-white"><PencilIcon className="size-4" /></Link>{canHardDelete ? <button type="button" onClick={() => { setNotice(""); setArticleToDelete(article); }} aria-label={`حذف ${article.titleAr}`} title="حذف نهائي" className="inline-flex size-9 items-center justify-center rounded-lg border border-red-200 bg-white text-red-700 transition-colors hover:bg-red-50"><TrashIcon className="size-4" /></button> : null}</div></td>
             </tr>)}</tbody>
           </table>
         </div>
 
-        <div role="list" aria-label="بطاقات المقالات" className="space-y-3 lg:hidden">{mobileArticles.map((article) => <article key={article.id} role="listitem" className="space-y-3 rounded-2xl border border-[var(--line)] bg-white p-4 shadow-[var(--shadow-card)]">
+        <div role="list" aria-label="بطاقات المقالات" className="space-y-3 md:hidden">{mobileArticles.map((article) => <article key={article.id} role="listitem" tabIndex={0} aria-label={`فتح ${article.titleAr}`} onClick={(event) => activateRecordNavigation(event, () => router.push(`/admin/articles/${article.id}`))} onKeyDown={(event) => activateRecordNavigation(event, () => router.push(`/admin/articles/${article.id}`))} className="cursor-pointer space-y-3 rounded-2xl border border-[var(--line)] bg-white p-4 shadow-[var(--shadow-card)] transition-colors hover:border-[var(--gold)]/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--gold)]">
           <div className="flex items-start justify-between gap-3"><div className="min-w-0"><h3 className="break-words text-base font-bold text-[var(--navy)]">{article.titleAr}</h3>{article.summaryAr ? <p className="mt-1 line-clamp-2 text-[13px] leading-5 text-[var(--muted)]">{article.summaryAr}</p> : null}</div><ArticleStatusBadge status={article.status} /></div>
           <div className="flex flex-wrap items-center gap-2 border-y border-[var(--line)] py-2.5"><ArticleRelations article={article} />{article.featured ? <span className="inline-flex items-center gap-1 rounded-md border border-[var(--gold)]/40 bg-[var(--gold-soft)]/75 px-2 py-0.5 text-[12px] font-semibold text-[var(--navy)]"><StarIcon className="size-3 fill-[var(--gold)] text-[var(--gold)]" />مميز</span> : null}</div>
-          <div className="flex items-center justify-between gap-3 text-[13px] text-[var(--muted)]"><span>{article.publishedAt ? `نُشر: ${formatArticleDate(article.publishedAt)}` : `تحديث: ${formatArticleDate(article.updatedAt)}`}</span><div className="flex items-center gap-2"><Link href={`/admin/articles/${article.id}`} className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-[var(--navy)] px-3.5 text-xs font-semibold text-white"><PencilIcon className="size-3.5" />تعديل</Link>{canHardDelete ? <button type="button" onClick={() => { setNotice(""); setArticleToDelete(article); }} className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-red-200 px-3 text-xs font-semibold text-red-700 hover:bg-red-50" aria-label={`حذف ${article.titleAr}`}><TrashIcon className="size-3.5" />حذف</button> : null}</div></div>
+          <div className="flex items-center justify-between gap-3 text-[13px] text-[var(--muted)]"><span>{article.publishedAt ? `نُشر: ${formatArticleDate(article.publishedAt)}` : `تحديث: ${formatArticleDate(article.updatedAt)}`}</span><div className="flex items-center gap-1.5"><Link href={`/admin/articles/${article.id}`} aria-label={`تعديل ${article.titleAr}`} title={`تعديل ${article.titleAr}`} className="inline-flex size-10 items-center justify-center rounded-lg bg-[var(--navy)] text-white"><PencilIcon className="size-4" /></Link>{canHardDelete ? <button type="button" onClick={() => { setNotice(""); setArticleToDelete(article); }} className="inline-flex size-10 items-center justify-center rounded-lg border border-red-200 text-red-700 hover:bg-red-50" aria-label={`حذف ${article.titleAr}`} title="حذف نهائي"><TrashIcon className="size-4" /></button> : null}</div></div>
         </article>)}</div>
 
-        {desktop && desktopPagination ? <nav aria-label="صفحات المقالات" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--line)] bg-white px-4 py-3 text-sm shadow-[var(--shadow-card)]"><p className="text-[13px] text-[var(--muted)]">{formatArticlesPaginationSummary(desktopPagination.page, desktopPagination.limit, desktopPagination.total)} · صفحة <b className="text-[var(--navy)]">{desktopPagination.page}</b> من <b className="text-[var(--navy)]">{Math.max(desktopPagination.totalPages, 1)}</b></p><div className="flex gap-2"><button type="button" disabled={desktopPagination.page <= 1 || desktopList.isFetching} onClick={() => applyPatch({ page: desktopPagination.page - 1 }, false)} className="inline-flex h-9 items-center gap-1 rounded-lg border border-[var(--line)] bg-white px-3 text-xs font-semibold text-[var(--navy)] disabled:opacity-45"><ChevronRightIcon className="size-4" />السابق</button><button type="button" disabled={desktopPagination.page >= desktopPagination.totalPages || desktopList.isFetching} onClick={() => applyPatch({ page: desktopPagination.page + 1 }, false)} className="inline-flex h-9 items-center gap-1 rounded-lg border border-[var(--line)] bg-white px-3 text-xs font-semibold text-[var(--navy)] disabled:opacity-45">التالي<ChevronLeftIcon className="size-4" /></button></div></nav> : null}
+        {desktop && desktopPagination ? (
+          <NumberedPagination
+            page={desktopPagination.page}
+            totalPages={desktopPagination.totalPages}
+            total={desktopPagination.total}
+            itemLabel="مقال"
+            isFetching={desktopList.isFetching}
+            onPageChange={(page) => applyPatch({ page }, false)}
+          />
+        ) : null}
 
-        {desktop === false ? <div className="space-y-3 lg:hidden"><div ref={sentinelRef} aria-hidden="true" />{mobileList.isFetchingNextPage ? <ArticleSkeleton mobileOnly /> : null}{mobileList.hasNextPage ? <button type="button" onClick={() => void mobileList.fetchNextPage()} disabled={mobileList.isFetchingNextPage} className="mx-auto flex h-10 items-center rounded-xl border border-[var(--line)] bg-white px-4 text-sm font-semibold text-[var(--navy)] disabled:opacity-50">تحميل المزيد</button> : <p className="py-1 text-center text-xs text-[var(--muted)]">تم عرض كل المقالات.</p>}</div> : null}
+        {desktop === false ? <div className="space-y-3 md:hidden"><div ref={sentinelRef} aria-hidden="true" />{mobileList.isFetchingNextPage ? <ArticleSkeleton mobileOnly /> : null}{mobileList.hasNextPage ? <button type="button" onClick={() => void mobileList.fetchNextPage()} disabled={mobileList.isFetchingNextPage} className="mx-auto flex h-10 items-center rounded-xl border border-[var(--line)] bg-white px-4 text-sm font-semibold text-[var(--navy)] disabled:opacity-50">تحميل المزيد</button> : <p className="py-1 text-center text-xs text-[var(--muted)]">تم عرض كل المقالات.</p>}</div> : null}
       </> : null}
       {articleToDelete ? <ArticleHardDeleteDialog article={articleToDelete} onClose={() => setArticleToDelete(undefined)} onDeleted={() => { setArticleToDelete(undefined); setNotice("تم حذف المقال نهائياً بنجاح."); }} /> : null}
     </section>

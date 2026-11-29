@@ -18,13 +18,13 @@ import { StatusBadge } from "@/components/content/status-badge";
 import { DirectorySlugSelect } from "@/components/content/directory-slug-select";
 import { useScholarshipOptionCatalog } from "@/components/content/scholarship-options-modal";
 import { DebouncedSearchBar } from "@/components/ui/debounced-search-bar";
+import { NumberedPagination } from "@/components/ui/numbered-pagination";
+import { activateRecordNavigation } from "@/components/ui/record-navigation";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { SwitchToggle } from "@/components/ui/switch-toggle";
 import {
   CalendarIcon,
   ChevronDownIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
   PencilIcon,
   PlusIcon,
   RotateCcwIcon,
@@ -906,7 +906,11 @@ export function ContentListPage({
                 {list.data.items.map((record) => (
                   <tr
                     key={record.id}
-                    className="transition-colors hover:bg-[var(--surface-subtle)]/80"
+                    tabIndex={0}
+                    aria-label={`فتح ${contentTitle(resource, record)}`}
+                    onClick={(event) => activateRecordNavigation(event, () => router.push(`/admin/${resource}/${record.id}`))}
+                    onKeyDown={(event) => activateRecordNavigation(event, () => router.push(`/admin/${resource}/${record.id}`))}
+                    className="cursor-pointer transition-colors hover:bg-[var(--surface-subtle)]/80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--gold)]"
                   >
                     <td className="max-w-xs px-5 py-3.5 align-middle">
                       <div className="min-w-0 space-y-0.5">
@@ -948,10 +952,11 @@ export function ContentListPage({
                     <td className="px-5 py-3.5 text-left align-middle whitespace-nowrap">
                       <Link
                         href={`/admin/${resource}/${record.id}`}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 text-xs font-semibold text-[var(--navy)] transition-colors hover:border-[var(--navy)] hover:bg-[var(--navy)] hover:text-white"
+                        aria-label={`تعديل ${contentTitle(resource, record)}`}
+                        title={`تعديل ${contentTitle(resource, record)}`}
+                        className="inline-flex size-9 items-center justify-center rounded-lg border border-[var(--line)] bg-white text-[var(--navy)] transition-colors hover:border-[var(--navy)] hover:bg-[var(--navy)] hover:text-white"
                       >
-                        <PencilIcon className="size-3.5" />
-                        <span>تعديل</span>
+                        <PencilIcon className="size-4" />
                       </Link>
                     </td>
                   </tr>
@@ -965,7 +970,11 @@ export function ContentListPage({
             {list.data.items.map((record) => (
               <article
                 key={record.id}
-                className="space-y-3 rounded-2xl border border-[var(--line)] bg-white p-4 shadow-[var(--shadow-card)]"
+                tabIndex={0}
+                aria-label={`فتح ${contentTitle(resource, record)}`}
+                onClick={(event) => activateRecordNavigation(event, () => router.push(`/admin/${resource}/${record.id}`))}
+                onKeyDown={(event) => activateRecordNavigation(event, () => router.push(`/admin/${resource}/${record.id}`))}
+                className="cursor-pointer space-y-3 rounded-2xl border border-[var(--line)] bg-white p-4 shadow-[var(--shadow-card)] transition-colors hover:border-[var(--gold)]/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--gold)]"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 space-y-1">
@@ -996,10 +1005,11 @@ export function ContentListPage({
                   <span className="tabular-nums">تحديث: {displayDate(record.updatedAt)}</span>
                   <Link
                     href={`/admin/${resource}/${record.id}`}
-                    className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-[var(--navy)] px-3.5 text-xs font-semibold text-white"
+                    aria-label={`تعديل ${contentTitle(resource, record)}`}
+                    title={`تعديل ${contentTitle(resource, record)}`}
+                    className="inline-flex size-10 items-center justify-center rounded-lg bg-[var(--navy)] text-white"
                   >
-                    <PencilIcon className="size-3.5" />
-                    <span>تعديل</span>
+                    <PencilIcon className="size-4" />
                   </Link>
                 </div>
               </article>
@@ -1007,54 +1017,14 @@ export function ContentListPage({
           </div>
 
           {/* Pagination Footer */}
-          <nav
-            aria-label="صفحات النتائج"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--line)] bg-white px-4 py-3 text-sm shadow-[var(--shadow-card)]"
-          >
-            <p className="text-xs font-medium text-[var(--muted)] tabular-nums sm:text-sm">
-              صفحة <strong className="text-[var(--navy)]">{list.data.pagination.page}</strong> من{" "}
-              <strong className="text-[var(--navy)]">
-                {Math.max(list.data.pagination.totalPages, 1)}
-              </strong>{" "}
-              <span aria-hidden="true">·</span> إجمالي{" "}
-              <strong className="text-[var(--navy)]">{list.data.pagination.total}</strong> سجل
-            </p>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() =>
-                  applyPatch(
-                    { page: list.data!.pagination.page - 1 },
-                    { resetPage: false },
-                  )
-                }
-                disabled={list.data.pagination.page <= 1 || list.isFetching}
-                className="inline-flex h-9 items-center gap-1 rounded-lg border border-[var(--line)] bg-white px-3 text-xs font-semibold text-[var(--navy)] transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
-              >
-                <ChevronRightIcon className="size-4" />
-                <span>السابق</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  applyPatch(
-                    { page: list.data!.pagination.page + 1 },
-                    { resetPage: false },
-                  )
-                }
-                disabled={
-                  list.data.pagination.page >= list.data.pagination.totalPages ||
-                  list.isFetching
-                }
-                className="inline-flex h-9 items-center gap-1 rounded-lg border border-[var(--line)] bg-white px-3 text-xs font-semibold text-[var(--navy)] transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
-              >
-                <span>التالي</span>
-                <ChevronLeftIcon className="size-4" />
-              </button>
-            </div>
-          </nav>
+          <NumberedPagination
+            page={list.data.pagination.page}
+            totalPages={list.data.pagination.totalPages}
+            total={list.data.pagination.total}
+            itemLabel="سجل"
+            isFetching={list.isFetching}
+            onPageChange={(page) => applyPatch({ page }, { resetPage: false })}
+          />
         </>
       ) : null}
     </section>

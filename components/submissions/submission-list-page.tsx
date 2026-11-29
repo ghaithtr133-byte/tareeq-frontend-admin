@@ -22,13 +22,10 @@ import {
   type SubmissionSearchParams,
 } from "@/lib/submissions";
 import { useAdminAccess } from "@/providers/admin-access-provider";
-import {
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  RotateCcwIcon,
-  SlidersHorizontalIcon,
-} from "@/components/ui/admin-icons";
+import { RotateCcwIcon, SlidersHorizontalIcon } from "@/components/ui/admin-icons";
 import { SortableTableHeader } from "@/components/ui/sortable-table-header";
+import { NumberedPagination } from "@/components/ui/numbered-pagination";
+import { activateRecordNavigation } from "@/components/ui/record-navigation";
 import {
   SubmissionError,
   SubmissionField,
@@ -149,15 +146,19 @@ export function SubmissionListPage({
       : item.subject;
   }
 
-  function detailLink(item: Submission) {
+  function detailPath(item: Submission) {
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(filters)) {
       if (key !== "limit" && value !== undefined) query.set(key, String(value));
     }
     const returnQuery = query.toString();
+    return `/admin/${resource}/${item.id}${returnQuery ? `?${returnQuery}` : ""}`;
+  }
+
+  function detailLink(item: Submission) {
     return (
       <Link
-        href={`/admin/${resource}/${item.id}${returnQuery ? `?${returnQuery}` : ""}`}
+        href={detailPath(item)}
         className="inline-flex h-9 items-center gap-1 rounded-lg border border-[var(--line)] bg-white px-3 text-xs font-semibold text-[var(--navy)] transition-colors hover:border-[var(--navy)] hover:bg-[var(--navy)] hover:text-white whitespace-nowrap"
         aria-label={`عرض تفاصيل ${item.fullName}`}
       >
@@ -273,11 +274,11 @@ export function SubmissionListPage({
           {items?.length ? (
             <>
               <div className="hidden overflow-x-auto rounded-2xl border border-[var(--line)] bg-white shadow-[var(--shadow-card)] md:block">
-                <table className="w-full min-w-[860px] border-collapse text-right text-sm">
+                <table className="w-full min-w-[640px] border-collapse text-right text-sm">
                   <thead className="border-b border-[var(--line)] bg-[var(--surface-subtle)] text-xs font-semibold text-[var(--muted)]">
                     <tr>
                       <th scope="col" className="px-4 py-3.5 whitespace-nowrap">مقدم الطلب</th>
-                      <th scope="col" className="px-4 py-3.5 whitespace-nowrap">معلومات التواصل</th>
+                      <th scope="col" className="hidden px-4 py-3.5 whitespace-nowrap xl:table-cell">معلومات التواصل</th>
                       <th scope="col" className="px-4 py-3.5 whitespace-nowrap">{resource === "applications" ? "نوع الطلب" : "الموضوع"}</th>
                       <th scope="col" className="px-4 py-3.5 whitespace-nowrap">الحالة</th>
                       <SortableTableHeader
@@ -292,7 +293,7 @@ export function SubmissionListPage({
                         active={filters.sort === "updated"}
                         direction="descending"
                         onSort={() => patchFilters({ sort: "updated" })}
-                        className="px-4 py-3.5"
+                        className="hidden px-4 py-3.5 lg:table-cell"
                       />
                       <th scope="col" className="px-4 py-3.5 whitespace-nowrap">إجراء</th>
                     </tr>
@@ -301,12 +302,16 @@ export function SubmissionListPage({
                     {items.map((item) => (
                       <tr
                         key={item.id}
-                        className="transition-colors hover:bg-[var(--surface-subtle)]/80"
+                        tabIndex={0}
+                        aria-label={`فتح تفاصيل ${item.fullName}`}
+                        onClick={(event) => activateRecordNavigation(event, () => router.push(detailPath(item)))}
+                        onKeyDown={(event) => activateRecordNavigation(event, () => router.push(detailPath(item)))}
+                        className="cursor-pointer transition-colors hover:bg-[var(--surface-subtle)]/80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--gold)]"
                       >
                         <td className="max-w-56 break-words px-4 py-3.5 font-bold text-[var(--navy)]">
                           {item.fullName}
                         </td>
-                        <td className="max-w-64 px-4 py-3.5 text-xs text-[var(--muted)]">
+                        <td className="hidden max-w-64 px-4 py-3.5 text-xs text-[var(--muted)] xl:table-cell">
                           <bdi dir="ltr" className="block break-all font-medium text-[var(--navy)]">
                             {item.email}
                           </bdi>
@@ -320,7 +325,7 @@ export function SubmissionListPage({
                         <td className="px-4 py-3.5 whitespace-nowrap">
                           <SubmissionStatusBadge status={item.status} />
                         </td>
-                        <td className="px-4 py-3.5 text-xs text-[var(--muted)] tabular-nums whitespace-nowrap">
+                        <td className="hidden px-4 py-3.5 text-xs text-[var(--muted)] tabular-nums whitespace-nowrap lg:table-cell">
                           {submissionDate(item.createdAt)}
                         </td>
                         <td className="px-4 py-3.5 text-xs text-[var(--muted)] tabular-nums whitespace-nowrap">
@@ -337,7 +342,11 @@ export function SubmissionListPage({
                 {items.map((item) => (
                   <article
                     key={item.id}
-                    className="space-y-3 rounded-2xl border border-[var(--line)] bg-white p-4 shadow-[var(--shadow-card)]"
+                    tabIndex={0}
+                    aria-label={`فتح تفاصيل ${item.fullName}`}
+                    onClick={(event) => activateRecordNavigation(event, () => router.push(detailPath(item)))}
+                    onKeyDown={(event) => activateRecordNavigation(event, () => router.push(detailPath(item)))}
+                    className="cursor-pointer space-y-3 rounded-2xl border border-[var(--line)] bg-white p-4 shadow-[var(--shadow-card)] transition-colors hover:border-[var(--gold)]/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--gold)]"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <h3 className="min-w-0 break-words font-bold text-[var(--navy)]">
@@ -396,42 +405,14 @@ export function SubmissionListPage({
           ) : null}
 
           {!mobileMode && !list.isError && metadata ? (
-            <nav
-              aria-label="صفحات النتائج"
-              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--line)] bg-white px-4 py-3 text-xs shadow-[var(--shadow-card)] sm:text-sm"
-            >
-              <span className="font-medium text-[var(--muted)] tabular-nums">
-                صفحة <strong className="text-[var(--navy)]">{metadata.page}</strong> من{" "}
-                <strong className="text-[var(--navy)]">
-                  {Math.max(metadata.totalPages, 1)}
-                </strong>{" "}
-                · <strong className="text-[var(--navy)]">{metadata.total}</strong> سجل
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  className="inline-flex h-9 items-center gap-1 rounded-lg border border-[var(--line)] bg-white px-3 text-xs font-semibold text-[var(--navy)] disabled:opacity-45"
-                  disabled={metadata.page <= 1 || list.isFetching}
-                  onClick={() => patchFilters({ page: metadata.page - 1 }, false)}
-                >
-                  <ChevronRightIcon className="size-4" />
-                  <span>السابق</span>
-                </button>
-                <button
-                  type="button"
-                  className="inline-flex h-9 items-center gap-1 rounded-lg border border-[var(--line)] bg-white px-3 text-xs font-semibold text-[var(--navy)] disabled:opacity-45"
-                  disabled={
-                    metadata.totalPages === 0 ||
-                    metadata.page >= metadata.totalPages ||
-                    list.isFetching
-                  }
-                  onClick={() => patchFilters({ page: metadata.page + 1 }, false)}
-                >
-                  <span>التالي</span>
-                  <ChevronLeftIcon className="size-4" />
-                </button>
-              </div>
-            </nav>
+            <NumberedPagination
+              page={metadata.page}
+              totalPages={metadata.totalPages}
+              total={metadata.total}
+              itemLabel="سجل"
+              isFetching={list.isFetching}
+              onPageChange={(page) => patchFilters({ page }, false)}
+            />
           ) : null}
         </>
       )}
