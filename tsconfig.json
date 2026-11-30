@@ -67,7 +67,11 @@
     ".next-audit-remediation-build/types/**/*.ts",
     ".next-audit-remediation-build/dev/types/**/*.ts",
     ".next-hobby-layout-build/types/**/*.ts",
-    ".next-hobby-layout-build/dev/types/**/*.ts"
+    ".next-hobby-layout-build/dev/types/**/*.ts",
+    ".next-playwright-3206/types/**/*.ts",
+    ".next-playwright-3206/dev/types/**/*.ts",
+    ".next-phase4-e2e-3210/types/**/*.ts",
+    ".next-phase4-e2e-3210/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules",

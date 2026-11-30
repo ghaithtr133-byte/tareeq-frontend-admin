@@ -14,7 +14,7 @@ function country(status: Country["status"] = "PUBLISHED"): Country {
     seoTitleAr: "عنوان", seoDescriptionAr: "وصف", nameAr: "الأردن", nameEn: "Jordan",
     introductionAr: "مقدمة", introductionEn: "Introduction", detailsAr: "تفاصيل", detailsEn: "Details",
     imageUrl: "https://example.invalid/country-old.png", imageAltAr: "صورة قديمة", imageAltEn: "Old image",
-    displayOrder: 1, status, ...timestamps,
+    status, ...timestamps,
   };
 }
 
@@ -45,7 +45,7 @@ function service(status: Service["status"] = "PUBLISHED"): Service {
     seoTitleAr: "عنوان", seoDescriptionAr: "وصف", titleAr: "خدمة الاختبار", titleEn: "Test Service",
     summaryAr: "ملخص", summaryEn: "Summary", descriptionAr: "وصف", descriptionEn: "Description",
     imageUrl: "https://example.invalid/service-old.png", imageAltAr: "صورة قديمة", imageAltEn: "Old image",
-    displayOrder: 1, status, ...timestamps,
+    status, ...timestamps,
   };
 }
 

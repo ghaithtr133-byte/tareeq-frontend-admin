@@ -211,7 +211,7 @@ function useContentFilterOptions<K extends AdminContentResource>(
 
 /** Existing table-filter provider; relationship forms use `useContentSelector`. */
 export function useContentSelectors(include: { countries?: boolean; universities?: boolean; scholarships?: boolean }) {
-  const countries = useContentFilterOptions("countries", "manual", include.countries ?? false);
+  const countries = useContentFilterOptions("countries", "newest", include.countries ?? false);
   const universities = useContentFilterOptions("universities", "name", include.universities ?? false);
   const scholarships = useContentFilterOptions("scholarships", "newest", include.scholarships ?? false);
   return { countries, universities, scholarships };

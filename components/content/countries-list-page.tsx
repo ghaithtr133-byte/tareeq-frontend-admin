@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 
 import type { Country, PublicationStatus } from "@/lib/api-client/content";
 import { ContentHardDeleteDialog } from "@/components/content/content-hard-delete-dialog";
-import { normalizeApiError } from "@/lib/api-client/error";
+import { featuredUpdateErrorMessage } from "@/lib/content-featured-error";
 import { ErrorState } from "@/components/dashboard/states";
 import { DebouncedSearchBar } from "@/components/ui/debounced-search-bar";
 import { NumberedPagination } from "@/components/ui/numbered-pagination";
@@ -69,18 +69,6 @@ function CountryStatusBadge({ status }: { status: PublicationStatus }) {
       <span>{countryPublicationStatusLabel(status)}</span>
     </span>
   );
-}
-
-function CountryFeaturedIndicator({ featured }: { featured: boolean }) {
-  if (featured) {
-    return (
-      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[var(--gold)]/40 bg-[var(--gold-soft)]/75 px-2.5 py-1 text-[13px] font-semibold text-[var(--navy)] whitespace-nowrap">
-        <StarIcon className="size-3.5 fill-[var(--gold)] text-[var(--gold)]" />
-        <span>مميزة</span>
-      </span>
-    );
-  }
-  return <span className="text-[13px] font-medium text-[var(--muted)] whitespace-nowrap">غير مميزة</span>;
 }
 
 function CountryThumbnail({
@@ -349,10 +337,8 @@ export function CountriesListPage({ searchParams }: { searchParams: ListSearchPa
         input: { featured: !country.featured },
       });
     } catch (error) {
-      const normalized = normalizeApiError(error);
-      if (normalized.kind !== "cancelled") {
-        setRowError(normalized.message || "تعذّر تحديث حالة التمييز. حاول مرة أخرى.");
-      }
+      const message = featuredUpdateErrorMessage(error);
+      if (message) setRowError(message);
     } finally {
       setUpdatingId(null);
     }
@@ -525,9 +511,6 @@ export function CountriesListPage({ searchParams }: { searchParams: ListSearchPa
                     حالة النشر
                   </th>
                   <th scope="col" className="px-4 py-3.5 whitespace-nowrap">
-                    التمييز
-                  </th>
-                  <th scope="col" className="px-4 py-3.5 whitespace-nowrap">
                     تاريخ الإضافة
                   </th>
                   <th scope="col" className="rounded-tl-2xl px-5 py-3.5 text-left whitespace-nowrap">
@@ -559,10 +542,6 @@ export function CountriesListPage({ searchParams }: { searchParams: ListSearchPa
 
                     <td className="px-4 py-3.5 align-middle whitespace-nowrap">
                       <CountryStatusBadge status={country.status} />
-                    </td>
-
-                    <td className="px-4 py-3.5 align-middle whitespace-nowrap">
-                      <CountryFeaturedIndicator featured={country.featured} />
                     </td>
 
                     <td className="hidden px-4 py-3.5 align-middle text-[14px] text-[var(--muted)] tabular-nums whitespace-nowrap lg:table-cell">
@@ -608,8 +587,7 @@ export function CountriesListPage({ searchParams }: { searchParams: ListSearchPa
                   <CountryStatusBadge status={country.status} />
                 </div>
 
-                <div className="flex items-center justify-between gap-3 border-t border-[var(--line)] pt-3">
-                  <CountryFeaturedIndicator featured={country.featured} />
+                <div className="flex justify-end border-t border-[var(--line)] pt-3">
                   <CountryRowActions
                     country={country}
                     isUpdating={updatingId === country.id}

@@ -127,7 +127,7 @@ test("SEO suggestions derive clean Arabic metadata without exceeding backend fie
   assert.ok(desc.length > 0 && desc.length <= 280);
 });
 
-test("Country Create works without English fields and Edit PATCH preserves hidden English fields & displayOrder", () => {
+test("Country Create works without English fields and Edit PATCH preserves hidden English fields", () => {
   const createValues = initialContentValues("countries");
   createValues.nameAr = "ماليزيا";
   createValues.slug = "malaysia";
@@ -161,7 +161,6 @@ test("Country Create works without English fields and Edit PATCH preserves hidde
     tuitionSummaryAr: null,
     admissionSummaryAr: null,
     applicationDatesSummaryAr: null,
-    displayOrder: 4,
     status: "PUBLISHED",
     createdAt: "2026-01-10T09:00:00.000Z",
     updatedAt: "2026-02-12T09:00:00.000Z",
@@ -174,7 +173,6 @@ test("Country Create works without English fields and Edit PATCH preserves hidde
   assert.equal("slug" in patch, false);
   assert.equal("seoTitleAr" in patch, false);
   assert.equal("introductionEn" in patch, false);
-  assert.equal("displayOrder" in patch, false);
   assert.ok(COUNTRY_ADVANCED_FIELD_NAMES.has("slug"));
 });
 

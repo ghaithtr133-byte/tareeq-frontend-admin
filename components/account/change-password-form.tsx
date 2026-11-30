@@ -9,7 +9,7 @@ import Link from "next/link";
 import { PasswordInput } from "@/components/ui/password-input";
 import { AlertTriangleIcon, KeyRoundIcon, SpinnerIcon } from "@/components/ui/admin-icons";
 import { useChangePasswordMutation } from "@/hook/mutations/use-change-password-mutation";
-import { changePasswordSchema, safePasswordError, type ChangePasswordRequest } from "@/lib/change-password";
+import { changePasswordFormSchema, safePasswordError, type ChangePasswordFormValues } from "@/lib/change-password";
 import { useAdminAccess } from "@/providers/admin-access-provider";
 
 const inputClasses =
@@ -26,9 +26,9 @@ export function ChangePasswordForm() {
     setError,
     reset,
     formState: { errors },
-  } = useForm<ChangePasswordRequest>({
-    resolver: zodResolver(changePasswordSchema),
-    defaultValues: { currentPassword: "", newPassword: "" },
+  } = useForm<ChangePasswordFormValues>({
+    resolver: zodResolver(changePasswordFormSchema),
+    defaultValues: { currentPassword: "", newPassword: "", confirmNewPassword: "" },
   });
 
   if (access.mockEnabled) {
@@ -62,9 +62,9 @@ export function ChangePasswordForm() {
       onSubmit={handleSubmit(async (values) => {
         setMessage("");
         try {
-          await mutation.submit(values);
+          await mutation.submit({ currentPassword: values.currentPassword, newPassword: values.newPassword });
           reset();
-          router.replace("/admin/login");
+          router.replace("/admin/login?passwordChanged=1");
         } catch (error) {
           const safe = safePasswordError(error);
           if (safe.kind === "cancelled") return;
@@ -107,6 +107,7 @@ export function ChangePasswordForm() {
           [
             ["currentPassword", "كلمة المرور الحالية"],
             ["newPassword", "كلمة المرور الجديدة"],
+            ["confirmNewPassword", "تأكيد كلمة المرور الجديدة"],
           ] as const
         ).map(([name, label]) => (
           <div key={name}>
@@ -115,7 +116,7 @@ export function ChangePasswordForm() {
             </label>
             <PasswordInput
               id={name}
-              autoComplete={name === "newPassword" ? "new-password" : "current-password"}
+              autoComplete={name === "currentPassword" ? "current-password" : "new-password"}
               maxLength={128}
               className={inputClasses}
               aria-invalid={Boolean(errors[name])}

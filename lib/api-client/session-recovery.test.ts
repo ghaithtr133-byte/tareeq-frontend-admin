@@ -128,3 +128,20 @@ test("ordinary successful requests do not refresh the session", async () => {
     assert.equal(typeof refreshSession, "function");
   } finally { apiClient.defaults.adapter = previous; }
 });
+
+test("password-recovery mutations are never refreshed or replayed", async () => {
+  const previous = apiClient.defaults.adapter;
+  const calls: string[] = [];
+  apiClient.defaults.adapter = async (config) => {
+    calls.push(`${config.method} ${config.url}`);
+    throw unauthorized(config);
+  };
+  try {
+    await assert.rejects(() => apiClient.post("/auth/password-recovery/verify", {
+      challengeId: "11111111-1111-4111-8111-111111111111",
+      otp: "123456",
+    }));
+    await assert.rejects(() => apiClient.post("/auth/admin/users/11111111-1111-4111-8111-111111111111/password-recovery"));
+    assert.deepEqual(calls, ["post /auth/password-recovery/verify", "post /auth/admin/users/11111111-1111-4111-8111-111111111111/password-recovery"]);
+  } finally { apiClient.defaults.adapter = previous; }
+});

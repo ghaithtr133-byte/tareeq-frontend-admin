@@ -26,6 +26,7 @@ import {
   ShieldCheckIcon,
   UserIcon,
 } from "@/components/ui/admin-icons";
+import { ProfileNameForm } from "@/components/account/profile-name-form";
 
 type AdminShellProps = {
   user: AuthenticatedAdmin;
@@ -299,7 +300,7 @@ export function AdminShell({
       </div>
 
       <div className="flex min-w-0 flex-col">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-[var(--line)] bg-white/95 px-4 backdrop-blur-sm sm:px-6">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-[var(--line)] bg-white/95 px-4 backdrop-blur-sm sm:px-6 lg:px-7">
           <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
             <button
               ref={menuButtonRef}
@@ -316,7 +317,7 @@ export function AdminShell({
             <button
               type="button"
               onClick={() => setSidebarCollapsed((current) => !current)}
-              className="hidden size-9 shrink-0 place-items-center rounded-xl border border-[var(--line)] bg-white text-[var(--muted)] transition-colors hover:bg-slate-50 hover:text-[var(--navy)] lg:grid"
+              className="hidden size-9 shrink-0 place-items-center rounded-xl border border-[var(--line)] bg-white text-[var(--muted)] transition-colors hover:bg-slate-50 hover:text-[var(--navy)] xl:grid"
               aria-label={sidebarCollapsed ? "توسيع القائمة الجانبية" : "طي القائمة الجانبية"}
               aria-expanded={!sidebarCollapsed}
               title={sidebarCollapsed ? "توسيع القائمة الجانبية" : "طي القائمة الجانبية"}
@@ -510,79 +511,7 @@ export function AdminShell({
           </button>
         </div>
 
-        <div className="flex min-h-0 flex-1 flex-col">
-          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
-            <div>
-            <label htmlFor="profile-name-preview" className="block text-sm font-semibold text-[var(--navy)]">
-              الاسم الظاهر
-            </label>
-            <input
-              id="profile-name-preview"
-              type="text"
-              defaultValue={user.name}
-              disabled
-              className="mt-1.5 h-11 w-full cursor-not-allowed rounded-xl border border-[var(--line)] bg-slate-50 px-3.5 text-sm text-slate-600"
-            />
-            <p className="mt-1.5 text-xs text-[var(--gold-dark)]">
-              تعديل الاسم غير متاح حاليًا لأن الخادم لا يدعم حفظه بعد.
-            </p>
-          </div>
-
-          <div className="grid gap-3 rounded-xl border border-[var(--line)] bg-[var(--background)] p-3.5 text-xs">
-            <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
-              <span className="shrink-0 text-[var(--muted)]">البريد الإلكتروني</span>
-              <span
-                dir="ltr"
-                title={user.email}
-                aria-label={`البريد الإلكتروني: ${user.email}`}
-                className="min-w-0 break-all text-left font-mono font-medium leading-5 text-[var(--navy)]"
-              >
-                {user.email}
-              </span>
-            </div>
-            <div className="flex min-w-0 flex-col gap-1 border-t border-[var(--line)] pt-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-              <span className="shrink-0 text-[var(--muted)]">الصلاحية المعتمدة</span>
-              <span dir="ltr" className="font-mono font-semibold text-[var(--navy)]">
-                {user.role}
-              </span>
-            </div>
-          </div>
-          </div>
-
-          <footer className="shrink-0 border-t border-[var(--line)] bg-white px-4 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:px-6">
-            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-            <Link
-              href="/admin/change-password"
-              onClick={closeProfileDialog}
-              className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl border border-[var(--line)] bg-white px-3.5 text-xs font-bold text-[var(--navy)] transition-colors hover:bg-slate-50 sm:w-auto"
-            >
-              <KeyRoundIcon className="size-4 text-[var(--gold-dark)]" />
-              <span>تغيير كلمة المرور</span>
-            </Link>
-
-            <div className="grid w-full gap-2 sm:flex sm:w-auto">
-              <button
-                type="button"
-                disabled
-                aria-describedby="profile-save-unavailable"
-                className="min-h-10 w-full cursor-not-allowed rounded-xl bg-[var(--navy)]/40 px-4 text-xs font-bold text-white sm:w-auto"
-              >
-                حفظ التغييرات غير متاح
-              </button>
-              <button
-                type="button"
-                onClick={closeProfileDialog}
-                className="min-h-10 w-full rounded-xl border border-[var(--line)] px-4 text-xs font-bold text-[var(--navy)] transition-colors hover:bg-slate-50 sm:w-auto"
-              >
-                إغلاق
-              </button>
-            </div>
-            </div>
-            <p id="profile-save-unavailable" className="sr-only">
-              تعديل بيانات الملف الشخصي غير مدعوم من الخادم حاليًا.
-            </p>
-          </footer>
-        </div>
+        <ProfileNameForm user={user} onClose={closeProfileDialog} />
       </dialog>
     </div>
   );

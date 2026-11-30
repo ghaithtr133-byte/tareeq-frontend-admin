@@ -1,7 +1,8 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -32,8 +33,6 @@ export function LoginForm() {
   const router = useRouter();
   const access = useAdminAccess();
   const [submissionError, setSubmissionError] = useState<string>();
-  const [forgotPasswordOpen, setForgotPasswordOpen] = useState(false);
-  const forgotNoticeId = useId();
 
   const {
     register,
@@ -108,15 +107,12 @@ export function LoginForm() {
           <label htmlFor="password" className="block text-sm font-semibold text-[var(--navy)]">
             كلمة المرور
           </label>
-          <button
-            type="button"
-            onClick={() => setForgotPasswordOpen((open) => !open)}
-            aria-expanded={forgotPasswordOpen}
-            aria-controls={forgotNoticeId}
+          <Link
+            href="/admin/password-recovery"
             className="text-xs font-medium text-[var(--muted)] underline-offset-4 transition-colors hover:text-[var(--navy)] hover:underline"
           >
             نسيت كلمة المرور؟
-          </button>
+          </Link>
         </div>
 
         <div className="mt-1.5">
@@ -135,21 +131,6 @@ export function LoginForm() {
         ) : null}
       </div>
 
-      {forgotPasswordOpen ? (
-        <div
-          id={forgotNoticeId}
-          role="region"
-          aria-label="استعادة كلمة المرور"
-          className="rounded-xl border border-[var(--line)] bg-[var(--background)] p-3.5 text-xs leading-6 text-[var(--navy)]"
-        >
-          <p className="font-bold text-[var(--navy)]">
-            استعادة كلمة المرور (تصميم مبدئي · PENDING BACKEND/CODEX)
-          </p>
-          <p className="mt-1 text-[var(--muted)]">
-            استعادة كلمة المرور الذاتية غير مفعّلة حاليًا في واجهة البرمجة. يرجى التواصل مع مدير النظام (SUPER_ADMIN) لإعادة تعيين بيانات الدخول.
-          </p>
-        </div>
-      ) : null}
 
       {submissionError ? (
         <div

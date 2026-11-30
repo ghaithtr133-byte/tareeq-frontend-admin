@@ -4,10 +4,10 @@ import { countryId, dates, recordId, university, universityId } from "../../fixt
 export const otherCountryId = "77777777-7777-4777-8777-777777777777";
 export const secondScholarshipId = "88888888-8888-4888-8888-888888888888";
 const common = { id: recordId, slug: "local-record", featured: false, status: "DRAFT", publishedAt: null, seoTitleAr: null, seoDescriptionAr: null, ...dates };
-const countries = [countryId, otherCountryId].map((id, i) => ({ ...common, id, slug: `country-${i}`, nameAr: `دولة محلية ${i}`, nameEn: null, introductionAr: "مقدمة", introductionEn: null, detailsAr: "تفاصيل", detailsEn: null, imageUrl: null, imageAltAr: null, imageAltEn: null, displayOrder: i }));
+const countries = [countryId, otherCountryId].map((id, i) => ({ ...common, id, slug: `country-${i}`, nameAr: `دولة محلية ${i}`, nameEn: null, introductionAr: "مقدمة", introductionEn: null, detailsAr: "تفاصيل", detailsEn: null, imageUrl: null, imageAltAr: null, imageAltEn: null }));
 const scholarship = { ...common, titleAr: "منحة محلية", titleEn: null, countryId, universityId, studyLevel: "MASTERS", fundingType: "FULL", requirementsAr: "متطلبات", requirementsEn: null, descriptionAr: "وصف", descriptionEn: null, imageUrl: null, imageAltAr: null, imageAltEn: null, verifiedDeadline: "2026-11-20T12:34:56.000Z", officialSourceUrl: null, applicationStatus: "OPEN", effectiveApplicationStatus: "OPEN", country: null, university: null };
 const article = { ...common, titleAr: "مقال محلي", titleEn: null, summaryAr: "ملخص", summaryEn: null, bodyAr: [{ type: "paragraph", text: "محتوى محلي" }], bodyEn: null, coverImageUrl: null, coverImageAltAr: null, coverImageAltEn: null, countryId: null, universityId: null, scholarshipId: recordId, scholarshipIds: [recordId, secondScholarshipId], relatedScholarships: [], country: null, university: null, scholarship: null };
-const service = { ...common, titleAr: "خدمة محلية", titleEn: null, summaryAr: "ملخص", summaryEn: null, descriptionAr: "وصف", descriptionEn: null, imageUrl: null, imageAltAr: null, imageAltEn: null, displayOrder: 0 };
+const service = { ...common, titleAr: "خدمة محلية", titleEn: null, summaryAr: "ملخص", summaryEn: null, descriptionAr: "وصف", descriptionEn: null, imageUrl: null, imageAltAr: null, imageAltEn: null };
 
 export async function isolate(page: Page, role: "ADMIN" | "SUPER_ADMIN" = "ADMIN") {
   const state = { selectorError: false, selectorNetwork: false, selectorEmpty: false, offPage: false, maxLinks: false, passwordStatus: 200, passwordDelay: 0, sessionEnded: false, patchError: 0, patchGate: undefined as Promise<void> | undefined, writes: [] as { path: string; body: Record<string, unknown> }[], uploads: [] as string[], calls: [] as string[] };
@@ -220,16 +220,17 @@ for (const role of ["ADMIN", "SUPER_ADMIN"] as const) test(`Remediation password
   await expect(page.getByText("أدخل كلمة المرور الحالية.", { exact: true })).toBeVisible(); expect(state.writes).toHaveLength(0);
   await page.getByLabel("كلمة المرور الحالية", { exact: true }).fill("LocalOldPassword1");
   await page.getByLabel("كلمة المرور الجديدة", { exact: true }).fill("LocalNewPassword2");
+  await page.getByLabel("تأكيد كلمة المرور الجديدة", { exact: true }).fill("LocalNewPassword2");
   await page.getByRole("button", { name: "حفظ كلمة المرور الجديدة", exact: true }).click();
   await expect(page.getByRole("button", { name: "جارٍ تغيير كلمة المرور…", exact: true })).toBeDisabled();
-  await expect(page).toHaveURL(/\/admin\/login$/);
+  await expect(page).toHaveURL(/\/admin\/login\?passwordChanged=1$/);
   expect(state.writes).toEqual([{ path: "/auth/change-password", body: { currentPassword: "LocalOldPassword1", newPassword: "LocalNewPassword2" } }]);
   expect(state.calls.some(call => call.includes("/auth/refresh"))).toBe(false); expect(errors).toEqual([]);
 });
 
 for (const status of [400, 401, 403]) test(`Remediation password ${status} retains edits and never retries or refreshes`, async ({ page }) => {
   const { state } = await isolate(page); state.passwordStatus = status; await page.goto("/admin/change-password");
-  await page.getByLabel("كلمة المرور الحالية", { exact: true }).fill("LocalOldPassword1"); await page.getByLabel("كلمة المرور الجديدة", { exact: true }).fill("LocalNewPassword2");
+  await page.getByLabel("كلمة المرور الحالية", { exact: true }).fill("LocalOldPassword1"); await page.getByLabel("كلمة المرور الجديدة", { exact: true }).fill("LocalNewPassword2"); await page.getByLabel("تأكيد كلمة المرور الجديدة", { exact: true }).fill("LocalNewPassword2");
   await page.getByRole("button", { name: "حفظ كلمة المرور الجديدة", exact: true }).click();
   await expect(page.locator('form [role="alert"]').first()).toBeVisible(); await expect(page).toHaveURL(/\/admin\/change-password$/);
   await expect(page.getByLabel("كلمة المرور الجديدة", { exact: true })).toHaveValue("LocalNewPassword2"); expect(state.writes).toHaveLength(1); expect(state.calls.some(call => call.includes("/auth/refresh"))).toBe(false);

@@ -22,6 +22,7 @@ export function useChangePasswordMutation() {
       await client.cancelQueries();
       assertContentSession(client, pending.context);
       clearPrivateAdminCache(client);
+      client.setQueryData(queryKeys.passwordChangeNotice, true);
       client.setQueryData(queryKeys.session, null);
     } catch (error) { throw safePasswordError(error); }
   } });

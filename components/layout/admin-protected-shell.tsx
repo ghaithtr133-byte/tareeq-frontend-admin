@@ -13,6 +13,7 @@ import { SuperAdminCacheGuard } from "@/components/layout/super-admin-boundary";
 import { useAdminAccess } from "@/providers/admin-access-provider";
 import type { AdminNavigationId } from "@/lib/admin";
 import { clearPrivateAdminCache } from "@/lib/admin-session-cache";
+import { queryKeys } from "@/lib/api-client/query-keys";
 
 type AdminProtectedShellProps = {
   title: string;
@@ -31,7 +32,9 @@ export function AdminProtectedShell({ title, activeItem, children }: AdminProtec
   useEffect(() => {
     if (unauthenticated) {
       clearPrivateAdminCache(queryClient);
-      router.replace("/admin/login");
+      const passwordChanged = queryClient.getQueryData<boolean>(queryKeys.passwordChangeNotice) === true;
+      if (passwordChanged) queryClient.removeQueries({ queryKey: queryKeys.passwordChangeNotice });
+      router.replace(passwordChanged ? "/admin/login?passwordChanged=1" : "/admin/login");
     }
   }, [queryClient, router, unauthenticated]);
 

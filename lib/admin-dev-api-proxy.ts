@@ -8,7 +8,7 @@ export const ADMIN_DEV_API_UPSTREAM = `${API_ORIGIN}${API_PREFIX}`;
 
 const AUTH_METHODS: Record<string, readonly string[]> = {
   login: ["POST", "OPTIONS"],
-  me: ["GET", "OPTIONS"],
+  me: ["GET", "PATCH", "OPTIONS"],
   refresh: ["POST", "OPTIONS"],
   logout: ["POST", "OPTIONS"],
   "change-password": ["POST", "OPTIONS"],
@@ -139,6 +139,26 @@ export function getAllowedDevApiEndpoint(segments: readonly string[]): AllowedDe
   if (segments.length === 2 && segments[0] === "auth") {
     const methods = AUTH_METHODS[segments[1]];
     return methods ? { path: `/auth/${segments[1]}`, methods } : undefined;
+  }
+
+  if (
+    segments.length === 3
+    && segments[0] === "auth"
+    && segments[1] === "password-recovery"
+    && ["request", "verify", "reset"].includes(segments[2])
+  ) {
+    return { path: `/auth/password-recovery/${segments[2]}`, methods: ["POST", "OPTIONS"] };
+  }
+
+  if (
+    segments.length === 5
+    && segments[0] === "auth"
+    && segments[1] === "admin"
+    && segments[2] === "users"
+    && UUID_PATTERN.test(segments[3])
+    && segments[4] === "password-recovery"
+  ) {
+    return { path: `/auth/admin/users/${segments[3]}/password-recovery`, methods: ["POST", "OPTIONS"] };
   }
 
   if (segments[0] !== "admin") {

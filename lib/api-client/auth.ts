@@ -5,6 +5,7 @@ import { isRequestCancelled } from "@/lib/api-client/error";
 import { registerSessionRefreshHandler, TerminalSessionRecoveryError } from "@/lib/api-client/session-recovery";
 import { z } from "zod";
 import { changePasswordSchema, ChangePasswordError, safePasswordError, type ChangePasswordRequest } from "@/lib/change-password";
+import { profileNameUpdateSchema, type ProfileNameUpdate } from "@/lib/profile";
 
 export type AdminRole = "ADMIN" | "SUPER_ADMIN";
 
@@ -26,6 +27,7 @@ interface SuccessEnvelope<T> {
 }
 
 type AuthenticationResponse = SuccessEnvelope<{ user: AuthenticatedUser }>;
+const authenticatedUserSchema = z.object({ id: z.string().uuid(), name: z.string(), email: z.email(), role: z.enum(["ADMIN", "SUPER_ADMIN"]) });
 
 export class UnauthenticatedSessionError extends Error {
   readonly cause: unknown;
@@ -90,6 +92,13 @@ export async function getAuthenticatedUser(
     config,
   );
   return response.data.data.user;
+}
+
+/** Updates only the current administrator's display name; the Backend retains the session. */
+export async function updateAuthenticatedUserName(input: ProfileNameUpdate): Promise<AuthenticatedUser> {
+  const parsed = profileNameUpdateSchema.parse(input);
+  const response = await apiClient.patch<AuthenticationResponse>("/auth/me", parsed);
+  return authenticatedUserSchema.parse(z.object({ success: z.literal(true), data: z.object({ user: z.unknown() }) }).parse(response.data).data.user);
 }
 
 /**

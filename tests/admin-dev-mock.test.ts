@@ -19,7 +19,6 @@ test("mock repository creates, updates, publishes, and exposes the changed recor
     introductionAr: "وجهة تجريبية.",
     detailsAr: "تفاصيل تجريبية.",
     slug: "malaysia",
-    displayOrder: 3,
     status: "DRAFT",
   });
   assert.equal((await countries.list({ limit: 50 })).items.some((country) => country.id === created.id), true);

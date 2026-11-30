@@ -12,13 +12,14 @@ const recordId = "00000000-0000-4000-8000-000000000001";
 
 test("all Admin content resource functions preserve the documented methods, paths, and list parameters", async () => {
   const originalAdapter = apiClient.defaults.adapter;
-  const requests: Array<{ method?: string; url?: string; params?: unknown }> =
+  const requests: Array<{ method?: string; url?: string; params?: unknown; data?: unknown }> =
     [];
   apiClient.defaults.adapter = async (config) => {
     requests.push({
       method: config.method,
       url: config.url,
       params: config.params,
+      data: config.data,
     });
     const isList = config.method === "get" && !config.url?.endsWith(recordId);
     return {
@@ -44,7 +45,7 @@ test("all Admin content resource functions preserve the documented methods, path
       limit: 12,
       search: "الأردن",
       featured: "true",
-      sort: "manual",
+      sort: "newest",
       status: "PUBLISHED",
     });
     await contentApi.countries.get(recordId);
@@ -106,7 +107,7 @@ test("all Admin content resource functions preserve the documented methods, path
       page: 1,
       limit: 12,
       featured: "false",
-      sort: "manual",
+      sort: "newest",
       status: "DRAFT",
     });
     await contentApi.services.get(recordId);
@@ -116,7 +117,7 @@ test("all Admin content resource functions preserve the documented methods, path
       descriptionAr: "وصف",
       slug: "service",
     });
-    await contentApi.services.update(recordId, { displayOrder: 4 });
+    await contentApi.services.update(recordId, { featured: true });
 
     await contentApi.articles.list({
       page: 1,
@@ -195,6 +196,8 @@ test("all Admin content resource functions preserve the documented methods, path
     sort: "newest",
     status: "DRAFT",
   });
+  assert.deepEqual(JSON.parse(String(requests[7]?.data)), { featured: true });
+  assert.deepEqual(JSON.parse(String(requests[15]?.data)), { featured: true });
   assert.equal(apiClient.defaults.withCredentials, true);
 });
 

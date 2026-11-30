@@ -68,7 +68,7 @@ function allowedValue<T extends string>(
 /**
  * Parses URL search parameters for the redesigned Scholarships List.
  * Fixed page size limit=12, removes legacy university-program filters from UI state,
- * and ensures featured=true is only sent when explicitly enabled.
+ * and leaves default sorting absent so featured=true retains server featuredAt order.
  */
 export function parseScholarshipsListFilters(
   params: ListSearchParams,
@@ -76,9 +76,6 @@ export function parseScholarshipsListFilters(
   const output: ScholarshipListParams = {
     page: positiveInt(singleParam(params, "page"), 1),
     limit: SCHOLARSHIPS_PAGE_LIMIT,
-    sort:
-      allowedValue(singleParam(params, "sort"), ["newest", "deadline"] as const) ??
-      "newest",
   };
 
   const stringKeys = [
@@ -112,6 +109,9 @@ export function parseScholarshipsListFilters(
   if (singleParam(params, "featured")?.trim() === "true") {
     output.featured = "true";
   }
+
+  const sort = allowedValue(singleParam(params, "sort"), ["newest", "deadline"] as const);
+  if (sort && !(output.featured === "true" && sort === "newest")) output.sort = sort;
 
   return output;
 }

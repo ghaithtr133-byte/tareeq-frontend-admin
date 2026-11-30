@@ -64,7 +64,7 @@ test("four core slug editors enforce exact min/max/pattern without rewriting val
     for (const slug of ["aa", "a-b", "a".repeat(120)]) assert.equal(validateContentValues(kind, { slug }).slug, undefined);
   }
 });
-test("all eight university filters preserve exact values, ignore invalid values and unrelated input", () => {
+test("all eight university filters preserve both documented featured states, ignore invalid values and unrelated input", () => {
   const input = { universitySearch: "جامعة", universityCountry: "country-aa", universityMajor: "computer-science", universityStudyLevel: "BACHELORS", universityLanguage: "ENGLISH", universityCity: "city-aa", universityType: "PUBLIC", universityFeatured: "false" };
   assert.deepEqual(scholarshipUniversityFilters({ ...input, token: "ignored" }), input);
   for (const key of Object.keys(input)) assert.deepEqual(scholarshipUniversityFilters({ [key]: "INVALID VALUE" }), key === "universitySearch" ? { universitySearch: "INVALID VALUE" } : {});

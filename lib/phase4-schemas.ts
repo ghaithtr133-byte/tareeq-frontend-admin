@@ -21,7 +21,19 @@ export type AccountParams = z.input<typeof accountParamsSchema>;
 export type AuditParams = z.input<typeof auditParamsSchema>;
 export const accountSchema = z.object({ id: uuidSchema, name: z.string(), email: z.email(), role: z.enum(managedRoles), isActive: z.boolean() });
 export type ManagedAccount = z.infer<typeof accountSchema>;
-export const accountUpdateSchema = z.union([z.object({ role: z.enum(managedRoles) }).strict(), z.object({ isActive: z.boolean() }).strict()]);
+export const accountIdentityFormSchema = z.object({
+  name: z.string().trim().min(1, "الاسم مطلوب.").max(200, "الاسم لا يتجاوز 200 حرف."),
+  email: z.email("أدخل بريدًا إلكترونيًا صحيحًا.").trim().toLowerCase(),
+});
+export const accountIdentityUpdateSchema = accountIdentityFormSchema.partial().strict().refine(
+  (value) => value.name !== undefined || value.email !== undefined,
+  "أدخل اسمًا أو بريدًا إلكترونيًا لتحديثه.",
+);
+export const accountUpdateSchema = z.union([
+  z.object({ role: z.enum(managedRoles) }).strict(),
+  z.object({ isActive: z.boolean() }).strict(),
+  accountIdentityUpdateSchema,
+]);
 export type AccountUpdate = z.infer<typeof accountUpdateSchema>;
 export const paginationSchema = z.object({ page: z.number().int(), limit: z.number().int(), total: z.number().int(), totalPages: z.number().int() });
 const range = z.object({ from: date, to: date, granularity: z.enum(granularities) });

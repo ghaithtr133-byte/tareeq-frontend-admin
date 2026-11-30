@@ -31,7 +31,7 @@ export class TerminalSessionRecoveryError extends Error {
 }
 
 function isAuthRequest(config: RecoveryConfig) {
-  return /^\/?auth\/(?:login|logout|me|refresh|change-password)$/.test(String(config.url ?? ""));
+  return /^\/?auth\/(?:login|logout|me|refresh|change-password|password-recovery\/(?:request|verify|reset)|admin\/users\/[0-9a-f-]{36}\/password-recovery)$/.test(String(config.url ?? ""));
 }
 
 function installInterceptor() {

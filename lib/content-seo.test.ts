@@ -30,7 +30,6 @@ const country: Country = {
   imageUrl: "https://example.invalid/jordan.jpg",
   imageAltAr: "صورة الأردن",
   imageAltEn: "Stored English alt",
-  displayOrder: 1,
   status: "PUBLISHED",
   ...dates,
 };

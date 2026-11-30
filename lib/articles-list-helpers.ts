@@ -31,7 +31,6 @@ export function parseArticlesListFilters(params: ListSearchParams): ArticleListP
   const output: ArticleListParams = {
     page: page(one(params, "page")),
     limit: ARTICLES_DESKTOP_PAGE_LIMIT,
-    sort: "newest",
   };
 
   for (const key of ["search", "country"] as const) {
@@ -44,6 +43,8 @@ export function parseArticlesListFilters(params: ListSearchParams): ArticleListP
     output.status = status;
   }
   if (one(params, "featured") === "true") output.featured = "true";
+  // Omitted sorting preserves the Backend default and its featuredAt ordering.
+  if (one(params, "sort") === "newest" && output.featured !== "true") output.sort = "newest";
   return output;
 }
 

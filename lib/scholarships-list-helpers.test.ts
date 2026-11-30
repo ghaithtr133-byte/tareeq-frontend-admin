@@ -16,7 +16,7 @@ import {
   scholarshipPublicationStatusLabel,
 } from "@/lib/scholarships-list-helpers";
 
-test("parseScholarshipsListFilters enforces limit=12, defaults sort=newest, omits legacy UI university filters, and obeys featured=true contract", () => {
+test("parseScholarshipsListFilters enforces limit=12, omits default sorting, and obeys featured=true contract", () => {
   const parsed = parseScholarshipsListFilters({
     page: "2",
     limit: "50",
@@ -49,7 +49,10 @@ test("parseScholarshipsListFilters enforces limit=12, defaults sort=newest, omit
 
   const featuredOn = parseScholarshipsListFilters({ featured: "true", sort: "manual" });
   assert.equal(featuredOn.featured, "true");
-  assert.equal(featuredOn.sort, "newest");
+  assert.equal("sort" in featuredOn, false);
+
+  const defaultList = parseScholarshipsListFilters({});
+  assert.equal("sort" in defaultList, false);
 });
 
 test("buildScholarshipsFilterUrlParams resets page on filter change and omits limit/default sort/false featured", () => {

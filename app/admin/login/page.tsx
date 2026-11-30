@@ -16,7 +16,8 @@ const platformHighlights = [
   },
 ] as const;
 
-export default function LoginPage() {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ passwordChanged?: string | string[] }> }) {
+  const passwordChanged = (await searchParams).passwordChanged === "1";
   return (
     <main className="grid min-h-screen bg-[var(--background)] lg:grid-cols-[1.05fr_0.95fr]">
       {/* Brand / Context Panel */}
@@ -86,6 +87,7 @@ export default function LoginPage() {
               </p>
             </div>
 
+            {passwordChanged ? <p role="status" className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900">تم تغيير كلمة المرور وإلغاء الجلسات السابقة. سجّل الدخول بكلمة المرور الجديدة.</p> : null}
             <div className="mt-6">
               <LoginForm />
             </div>

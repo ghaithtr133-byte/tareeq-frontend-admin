@@ -17,6 +17,50 @@ export async function invalidateContentAfterCreate(queryClient: Pick<ReturnType<
   ]);
 }
 
+function isFeaturedOnlyUpdate(value: unknown): value is { id: string; input: { featured: boolean } } {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as { id?: unknown; input?: unknown };
+  if (typeof candidate.id !== "string" || !candidate.input || typeof candidate.input !== "object") return false;
+  const input = candidate.input as Record<string, unknown>;
+  return Object.keys(input).length === 1 && typeof input.featured === "boolean";
+}
+
+type CachedContentPage = { items: Array<{ id: string }>; pagination: unknown };
+
+function replaceCachedRecord(value: unknown, record: { id: string }) {
+  const replacePage = (page: CachedContentPage) => ({
+    ...page,
+    items: page.items.map(item => item.id === record.id ? { ...item, ...record } : item),
+  });
+  if (typeof value !== "object" || value === null) return value;
+  if (Array.isArray((value as { items?: unknown }).items)) return replacePage(value as CachedContentPage);
+  if (Array.isArray((value as { pages?: unknown }).pages)) {
+    const paged = value as { pages: CachedContentPage[] };
+    return { ...paged, pages: paged.pages.map(replacePage) };
+  }
+  return value;
+}
+
+/** Keep ordinary cached lists responsive; featured-only lists must refetch to preserve server featuredAt ordering. */
+export async function updateFeaturedContentCaches(
+  queryClient: ReturnType<typeof useQueryClient>,
+  resource: AdminContentResource,
+  record: ContentTypeMap[AdminContentResource]["record"],
+) {
+  const queries = queryClient.getQueryCache().findAll({ queryKey: queryKeys.admin.content.resourceLists(resource) });
+  for (const query of queries) {
+    const params = query.queryKey[4] as { featured?: unknown } | undefined;
+    if (params?.featured === "true") continue;
+    queryClient.setQueryData(query.queryKey, value => replaceCachedRecord(value, record));
+  }
+  await queryClient.invalidateQueries({
+    predicate: query => {
+      if (query.queryKey[0] !== "admin" || query.queryKey[1] !== "content" || query.queryKey[2] !== "list" || query.queryKey[3] !== resource) return false;
+      return (query.queryKey[4] as { featured?: unknown } | undefined)?.featured === "true";
+    },
+  });
+}
+
 function useGuardedContentMutation<K extends AdminContentResource, V>(resource: K, write: (value: V) => Promise<ContentTypeMap[K]["record"]>, create: boolean) {
   const queryClient = useQueryClient();
   const access = useAdminAccess();
@@ -36,16 +80,22 @@ function useGuardedContentMutation<K extends AdminContentResource, V>(resource: 
       }
     },
     retry: false,
-    onSuccess: async (record, { context }) => {
+    onSuccess: async (record, { context, value }) => {
       assertContentSession(queryClient, context);
       if (create) await invalidateContentAfterCreate(queryClient);
       else {
         queryClient.setQueryData(queryKeys.admin.content.detail(resource, record.id), record);
-        await Promise.all([
-          queryClient.invalidateQueries({ queryKey: queryKeys.admin.content.lists() }),
-          queryClient.invalidateQueries({ queryKey: queryKeys.admin.content.detail(resource, record.id) }),
-          queryClient.invalidateQueries({ queryKey: queryKeys.admin.content.selectors() }),
-        ]);
+        // A star action only changes featured/featuredAt server-side. Refresh the
+        // featured-only result set, while ordinary cached lists update in place.
+        if (isFeaturedOnlyUpdate(value)) {
+          await updateFeaturedContentCaches(queryClient, resource, record);
+        } else {
+          await Promise.all([
+            queryClient.invalidateQueries({ queryKey: queryKeys.admin.content.resourceLists(resource) }),
+            queryClient.invalidateQueries({ queryKey: queryKeys.admin.content.detail(resource, record.id) }),
+            queryClient.invalidateQueries({ queryKey: queryKeys.admin.content.selector(resource) }),
+          ]);
+        }
       }
     },
   });

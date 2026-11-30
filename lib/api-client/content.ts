@@ -43,7 +43,6 @@ export interface Country {
   imageUrl: string | null;
   imageAltAr: string | null;
   imageAltEn: string | null;
-  displayOrder: number;
   status: PublicationStatus;
   createdAt: string;
   updatedAt: string;
@@ -136,7 +135,6 @@ export interface Service {
   imageUrl: string | null;
   imageAltAr: string | null;
   imageAltEn: string | null;
-  displayOrder: number;
   status: PublicationStatus;
   createdAt: string;
   updatedAt: string;
@@ -224,7 +222,7 @@ export type ArticleHardDeleteConflict = ContentHardDeleteConflict;
 export interface CountryInput {
   overviewImageUrl?: string | null; overviewImageAltAr?: string | null; studyLanguageAr?: string | null; tuitionSummaryAr?: string | null; admissionSummaryAr?: string | null; applicationDatesSummaryAr?: string | null;
   nameAr?: string; nameEn?: string; introductionAr?: string; introductionEn?: string; detailsAr?: string; detailsEn?: string;
-  imageUrl?: string; imageAltAr?: string; imageAltEn?: string; displayOrder?: number; slug?: string; featured?: boolean;
+  imageUrl?: string; imageAltAr?: string; imageAltEn?: string; slug?: string; featured?: boolean;
   status?: PublicationStatus; seoTitleAr?: string; seoDescriptionAr?: string;
 }
 export interface UniversityInput {
@@ -243,7 +241,7 @@ export interface ScholarshipInput {
 }
 export interface ServiceInput {
   titleAr?: string; titleEn?: string; summaryAr?: string; summaryEn?: string; descriptionAr?: string; descriptionEn?: string;
-  imageUrl?: string; imageAltAr?: string; imageAltEn?: string; displayOrder?: number; slug?: string; featured?: boolean;
+  imageUrl?: string; imageAltAr?: string; imageAltEn?: string; slug?: string; featured?: boolean;
   status?: PublicationStatus; seoTitleAr?: string; seoDescriptionAr?: string;
 }
 export interface ArticleInput {
@@ -259,7 +257,7 @@ export interface BaseListParams {
   featured?: "true" | "false";
   status?: PublicationStatus;
 }
-export interface CountryListParams extends BaseListParams { search?: string; sort?: "manual" | "newest"; }
+export interface CountryListParams extends BaseListParams { search?: string; sort?: "newest"; }
 export interface UniversityListParams extends BaseListParams { search?: string; country?: string; major?: string; city?: string; studyLevel?: import("@/lib/university-schemas").ProgramStudyLevel; language?: import("@/lib/university-schemas").TeachingLanguage; universityType?: "PUBLIC" | "PRIVATE"; sort?: "newest" | "name"; }
 export interface ScholarshipListParams extends BaseListParams {
   search?: string; country?: string; university?: string; studyLevel?: string; fundingType?: string; applicationStatus?: ScholarshipApplicationStatus; sort?: "newest" | "deadline";
@@ -268,7 +266,7 @@ export interface ScholarshipListParams extends BaseListParams {
   universityLanguage?: import("@/lib/university-schemas").TeachingLanguage;
   universityCity?: string; universityType?: "PUBLIC" | "PRIVATE"; universityFeatured?: "true" | "false";
 }
-export interface ServiceListParams extends BaseListParams { sort?: "manual" | "newest"; }
+export interface ServiceListParams extends BaseListParams { sort?: "newest"; }
 export interface ArticleListParams extends BaseListParams { search?: string; country?: string; sort?: "newest"; }
 
 export interface ContentTypeMap {

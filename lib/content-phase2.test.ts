@@ -32,9 +32,16 @@ test("featured switch OFF omits featured param completely and ignores featured=f
   );
   assert.equal(urlOff.has("featured"), false);
   assert.equal(urlOff.get("page"), "1");
+
+  const normal = parseContentListFilters("countries", {});
+  const featured = parseContentListFilters("scholarships", { featured: "true" });
+  const featuredDeadline = parseContentListFilters("scholarships", { featured: "true", sort: "deadline" });
+  assert.equal("sort" in normal, false);
+  assert.equal("sort" in featured, false);
+  assert.equal(featuredDeadline.sort, "deadline");
 });
 
-test("services list omits status filter and manual sort option", () => {
+test("services list omits status filter, manual order, and default sorting", () => {
   assert.equal(contentDefinitions.services.filters.includes("status"), false);
   assert.equal(contentDefinitions.services.filters.includes("search"), false);
   assert.equal(
@@ -51,16 +58,16 @@ test("services list omits status filter and manual sort option", () => {
     sort: "manual",
   });
   assert.equal("status" in parsed, false);
-  assert.equal(parsed.sort, "newest");
+  assert.equal("sort" in parsed, false);
 });
 
-test("scholarship universityFeatured treats non-true as unset and counts secondary filters", () => {
+test("scholarship universityFeatured preserves both documented states and counts secondary filters", () => {
   const parsed = parseContentListFilters("scholarships", {
     country: "jordan",
     universityFeatured: "false",
     universityType: "PUBLIC",
   });
-  assert.equal("universityFeatured" in parsed, false);
+  assert.equal(parsed.universityFeatured, "false");
   assert.equal(parsed.universityType, "PUBLIC");
 
   const counts = countActiveContentFilters(
@@ -68,11 +75,11 @@ test("scholarship universityFeatured treats non-true as unset and counts seconda
     parsed as unknown as Record<string, string | number | undefined>,
   );
   assert.equal(counts.primary, 1);
-  assert.equal(counts.secondary, 1);
-  assert.equal(counts.total, 2);
+  assert.equal(counts.secondary, 2);
+  assert.equal(counts.total, 3);
 });
 
-test("hiding optional English fields and displayOrder preserves stored data on PATCH", () => {
+test("hiding optional English fields preserves stored data on PATCH", () => {
   const existingCountry: Country = {
     id: "0fdabb18-6aa3-4b91-9e78-8157ddc2ad51",
     slug: "jordan",
@@ -89,7 +96,6 @@ test("hiding optional English fields and displayOrder preserves stored data on P
     imageUrl: "https://example.com/flag.jpg",
     imageAltAr: "علم الأردن",
     imageAltEn: "Jordan flag alt",
-    displayOrder: 7,
     status: "PUBLISHED",
     createdAt: "2026-01-10T09:00:00.000Z",
     updatedAt: "2026-02-12T09:00:00.000Z",
@@ -102,10 +108,10 @@ test("hiding optional English fields and displayOrder preserves stored data on P
   assert.ok(hiddenNames.includes("introductionEn"));
   assert.ok(hiddenNames.includes("detailsEn"));
   assert.ok(hiddenNames.includes("imageAltEn"));
-  assert.ok(hiddenNames.includes("displayOrder"));
+  assert.equal(hiddenNames.includes("displayOrder"), false);
   assert.equal(hiddenNames.includes("nameEn"), false);
 
-  // Edit only Arabic name -> PATCH must ONLY contain nameAr, never blanking hidden fields or displayOrder
+  // Edit only Arabic name -> PATCH must ONLY contain nameAr, never blanking hidden fields.
   const values = initialContentValues("countries", existingCountry);
   values.nameAr = "المملكة الأردنية الهاشمية";
   const patch = toContentPatch("countries", values, existingCountry);
@@ -113,7 +119,6 @@ test("hiding optional English fields and displayOrder preserves stored data on P
   assert.deepEqual(patch, { nameAr: "المملكة الأردنية الهاشمية" });
   assert.equal("introductionEn" in patch, false);
   assert.equal("detailsEn" in patch, false);
-  assert.equal("displayOrder" in patch, false);
 });
 
 test("hidden optional fields on universities and services also remain untouched on PATCH", () => {
@@ -167,7 +172,6 @@ test("hidden optional fields on universities and services also remain untouched 
     imageUrl: null,
     imageAltAr: null,
     imageAltEn: null,
-    displayOrder: 4,
     status: "PUBLISHED",
     createdAt: "2026-01-10T09:00:00.000Z",
     updatedAt: "2026-02-12T09:00:00.000Z",
@@ -178,14 +182,14 @@ test("hidden optional fields on universities and services also remain untouched 
   const svcPatch = toContentPatch("services", svcValues, existingService);
   assert.deepEqual(svcPatch, { featured: false });
 
-  // Verify create payload for countries defaults displayOrder=0 cleanly without throwing
+  // Create payload must not reintroduce a legacy top-level display order.
   const newCountryValues = initialContentValues("countries");
   newCountryValues.nameAr = "ألمانيا";
   newCountryValues.slug = "germany";
   newCountryValues.introductionAr = "مقدمة";
   newCountryValues.detailsAr = "تفاصيل";
   const createPayload = toContentPayload("countries", newCountryValues);
-  assert.equal(createPayload.displayOrder, 0);
+  assert.equal("displayOrder" in createPayload, false);
   assert.equal("introductionEn" in createPayload, false);
 });
 

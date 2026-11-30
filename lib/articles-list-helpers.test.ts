@@ -31,11 +31,14 @@ test("article list filters use only documented server parameters and fixed deskt
   assert.equal(filters.search, "هندسة");
   assert.equal(filters.country, "jordan");
   assert.equal(filters.status, "PUBLISHED");
-  assert.equal(filters.sort, "newest");
+  assert.equal("sort" in filters, false);
   assert.equal("featured" in filters, false);
   assert.equal("university" in filters, false);
   assert.equal("scholarship" in filters, false);
   assert.equal(ARTICLES_MOBILE_PAGE_LIMIT, 5);
+
+  const featured = parseArticlesListFilters({ featured: "true", sort: "newest" });
+  assert.equal("sort" in featured, false);
 });
 
 test("article list URL state resets pages, omits false featured, and preserves server-side filters", () => {

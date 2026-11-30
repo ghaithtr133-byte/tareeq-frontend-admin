@@ -54,11 +54,11 @@
       "item": [
         {
           "name": "GET countries list",
-          "request": { "method": "GET", "header": [{ "key": "Accept", "value": "application/json" }], "url": "{{baseUrl}}/admin/countries?page=1&limit=12&sort=manual&status=PUBLISHED" },
+          "request": { "method": "GET", "header": [{ "key": "Accept", "value": "application/json" }], "url": "{{baseUrl}}/admin/countries?page=1&limit=12&status=PUBLISHED" },
           "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
             "const data = pm.response.json().data; const items = data.items;",
             "pm.test('countries pagination metadata', () => { pm.expect(items).to.be.an('array'); ['page','limit','total','totalPages'].forEach((key) => pm.expect(data.pagination[key]).to.be.a('number')); pm.expect(data.pagination.limit).to.be.within(1, 50); });",
-            "pm.test('country response fields', () => items.forEach((item) => { ['id','slug','nameAr','introductionAr','detailsAr','featured','displayOrder','status','publishedAt','seoTitleAr','seoDescriptionAr'].forEach((key) => pm.expect(item).to.have.property(key)); pm.expect(item.id).to.match(/^[0-9a-f-]{36}$/i); pm.expect(item.status).to.be.oneOf(['DRAFT','PUBLISHED','ARCHIVED']); }));",
+            "pm.test('country response fields', () => items.forEach((item) => { ['id','slug','nameAr','introductionAr','detailsAr','featured','status','publishedAt','seoTitleAr','seoDescriptionAr'].forEach((key) => pm.expect(item).to.have.property(key)); pm.expect(item).not.to.have.property('displayOrder'); pm.expect(item.id).to.match(/^[0-9a-f-]{36}$/i); pm.expect(item.status).to.be.oneOf(['DRAFT','PUBLISHED','ARCHIVED']); }));",
             "if (items[0]) pm.collectionVariables.set('countryId', items[0].id); else pm.collectionVariables.unset('countryId');"
           ]}}]
         },
@@ -123,11 +123,11 @@
       "item": [
         {
           "name": "GET services list",
-          "request": { "method": "GET", "header": [{ "key": "Accept", "value": "application/json" }], "url": "{{baseUrl}}/admin/services?page=1&limit=12&sort=manual&status=PUBLISHED" },
+          "request": { "method": "GET", "header": [{ "key": "Accept", "value": "application/json" }], "url": "{{baseUrl}}/admin/services?page=1&limit=12&status=PUBLISHED" },
           "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
             "const data = pm.response.json().data; const items = data.items;",
             "pm.test('services pagination metadata', () => { pm.expect(items).to.be.an('array'); ['page','limit','total','totalPages'].forEach((key) => pm.expect(data.pagination[key]).to.be.a('number')); pm.expect(data.pagination.limit).to.be.within(1, 50); });",
-            "pm.test('service ordering and publication fields', () => items.forEach((item) => { ['id','titleAr','summaryAr','descriptionAr','displayOrder','featured','status','publishedAt'].forEach((key) => pm.expect(item).to.have.property(key)); pm.expect(item.displayOrder).to.be.a('number'); pm.expect(item.status).to.be.oneOf(['DRAFT','PUBLISHED','ARCHIVED']); }));",
+            "pm.test('service response and publication fields', () => items.forEach((item) => { ['id','titleAr','summaryAr','descriptionAr','featured','status','publishedAt'].forEach((key) => pm.expect(item).to.have.property(key)); pm.expect(item).not.to.have.property('displayOrder'); pm.expect(item.status).to.be.oneOf(['DRAFT','PUBLISHED','ARCHIVED']); }));",
             "if (items[0]) pm.collectionVariables.set('serviceId', items[0].id); else pm.collectionVariables.unset('serviceId');"
           ]}}]
         },

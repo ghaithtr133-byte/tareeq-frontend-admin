@@ -29,7 +29,7 @@ const schema = z.object({
   universityStudyLevel: z.enum(programStudyLevels).optional(),
   universityLanguage: teachingLanguageCodeSchema.optional(),
   universityType: z.enum(["PUBLIC", "PRIVATE"]).optional(),
-  universityFeatured: z.enum(["true"]).optional(),
+  universityFeatured: z.enum(["true", "false"]).optional(),
 });
 
 /** Parse each known URL value independently; featured-only treats anything other than "true" as unset. */
@@ -120,8 +120,11 @@ export function parseContentListFilters<K extends AdminContentResource>(
       one(params, "sort"),
       definition.sorts.map((sort) => sort.value),
     );
-    // Default newest-first for main lists; manual sorting is omitted from main content UI.
-    output.sort = requestedSort ?? "newest";
+    // Omit the default so featured=true can use the server's featuredAt order.
+    // Explicit non-default user choices (name/deadline) still reach the server.
+    if (requestedSort && !(output.featured === "true" && requestedSort === "newest")) {
+      output.sort = requestedSort;
+    }
   }
 
   return Object.fromEntries(
@@ -143,7 +146,8 @@ export function buildContentFilterUrlParams(
     if (value === undefined) continue;
     const text = String(value).trim();
     if (!text) continue;
-    if ((key === "featured" || key === "universityFeatured") && text !== "true") continue;
+    if (key === "featured" && text !== "true") continue;
+    if (key === "universityFeatured" && text !== "true" && text !== "false") continue;
     next.set(key, text);
   }
   if (!next.has("page")) next.set("page", "1");

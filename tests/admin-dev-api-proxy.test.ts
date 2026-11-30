@@ -29,6 +29,9 @@ test("development proxy has a fixed upstream and is unavailable in production", 
 test("development proxy only permits documented auth, health, and Admin content operations", () => {
   assert.deepEqual(getAllowedDevApiEndpoint(["health"]), { path: "/health", methods: ["GET", "OPTIONS"] });
   assert.deepEqual(getAllowedDevApiEndpoint(["auth", "login"]), { path: "/auth/login", methods: ["POST", "OPTIONS"] });
+  assert.deepEqual(getAllowedDevApiEndpoint(["auth", "password-recovery", "request"]), { path: "/auth/password-recovery/request", methods: ["POST", "OPTIONS"] });
+  assert.deepEqual(getAllowedDevApiEndpoint(["auth", "password-recovery", "verify"]), { path: "/auth/password-recovery/verify", methods: ["POST", "OPTIONS"] });
+  assert.deepEqual(getAllowedDevApiEndpoint(["auth", "password-recovery", "reset"]), { path: "/auth/password-recovery/reset", methods: ["POST", "OPTIONS"] });
   assert.deepEqual(getAllowedDevApiEndpoint(["admin", "countries"]), { path: "/admin/countries", methods: ["GET", "POST", "OPTIONS"] });
   assert.deepEqual(getAllowedDevApiEndpoint(["admin", "countries", recordId]), { path: `/admin/countries/${recordId}`, methods: ["GET", "PATCH", "DELETE", "OPTIONS"] });
   assert.deepEqual(getAllowedDevApiEndpoint(["admin", "applications"]), { path: "/admin/applications", methods: ["GET", "OPTIONS"] });

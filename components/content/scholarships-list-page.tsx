@@ -11,7 +11,7 @@ import type {
   ScholarshipListParams,
 } from "@/lib/api-client/content";
 import { ContentHardDeleteDialog } from "@/components/content/content-hard-delete-dialog";
-import { normalizeApiError } from "@/lib/api-client/error";
+import { featuredUpdateErrorMessage } from "@/lib/content-featured-error";
 import { useScholarshipOptionCatalog } from "@/components/content/scholarship-options-modal";
 import { ErrorState } from "@/components/dashboard/states";
 import { DebouncedSearchBar } from "@/components/ui/debounced-search-bar";
@@ -189,8 +189,6 @@ function ScholarshipRowActions({
         {isUpdating ? <SpinnerIcon className="size-4 animate-spin text-[var(--gold-dark)]" /> : <StarIcon className={`size-4 ${scholarship.featured ? "fill-[var(--gold)] text-[var(--gold)]" : "text-[var(--muted)]"}`} />}
       </button>
 
-      {canHardDelete ? <button type="button" onClick={() => onDelete(scholarship)} aria-label={`حذف ${scholarship.titleAr}`} title="حذف نهائي" className="inline-flex size-9 items-center justify-center rounded-lg border border-red-200 bg-white text-red-700 transition-colors hover:bg-red-50"><TrashIcon className="size-4" /></button> : null}
-
       <button
         type="button"
         aria-haspopup="menu"
@@ -231,6 +229,7 @@ function ScholarshipRowActions({
 
         </div>
       ) : null}
+      {canHardDelete ? <button type="button" onClick={() => onDelete(scholarship)} aria-label={`حذف ${scholarship.titleAr}`} title="حذف نهائي" className="inline-flex size-9 items-center justify-center rounded-lg border border-red-200 bg-white text-red-700 transition-colors hover:bg-red-50"><TrashIcon className="size-4" /></button> : null}
     </div>
   );
 }
@@ -377,7 +376,7 @@ export function ScholarshipsListPage({ searchParams }: { searchParams: ListSearc
   }, [filters]);
   const list = useContentList("scholarships", filters, desktop === true);
   const mobileList = useInfiniteContentList("scholarships", mobileFilters, 5, desktop === false);
-  const countrySelector = useContentSelector("countries", "manual");
+  const countrySelector = useContentSelector("countries", "newest");
   const universitySelectorParams = useMemo(
     () => (filters.country ? { country: filters.country } : {}),
     [filters.country],
@@ -442,10 +441,8 @@ export function ScholarshipsListPage({ searchParams }: { searchParams: ListSearc
         input: { featured: !scholarship.featured },
       });
     } catch (error) {
-      const normalized = normalizeApiError(error);
-      if (normalized.kind !== "cancelled") {
-        setRowError(normalized.message || "تعذّر تحديث حالة التمييز. حاول مرة أخرى.");
-      }
+      const message = featuredUpdateErrorMessage(error);
+      if (message) setRowError(message);
     } finally {
       setUpdatingId(null);
     }
@@ -604,7 +601,7 @@ export function ScholarshipsListPage({ searchParams }: { searchParams: ListSearc
               id="scholarships-sort-filter"
               label="ترتيب حسب"
               value={filters.sort ?? "newest"}
-              onChange={(value) => applyPatch({ sort: value || "newest" })}
+              onChange={(value) => applyPatch({ sort: value === "newest" ? undefined : value || undefined })}
               options={SCHOLARSHIP_SORT_OPTIONS}
               allowClear={false}
               placeholder="الأحدث إضافةً"
@@ -771,7 +768,7 @@ export function ScholarshipsListPage({ searchParams }: { searchParams: ListSearc
                     label="المنحة"
                     active={(filters.sort ?? "newest") === "newest"}
                     direction="descending"
-                    onSort={() => applyPatch({ sort: "newest" })}
+                    onSort={() => applyPatch({ sort: undefined })}
                     className="rounded-tr-2xl px-4 py-3.5 xl:px-5"
                   />
                   <SortableTableHeader
@@ -822,12 +819,6 @@ export function ScholarshipsListPage({ searchParams }: { searchParams: ListSearc
                             >
                               {scholarship.titleAr}
                             </Link>
-                            {scholarship.featured ? (
-                              <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[var(--gold)]/40 bg-[var(--gold-soft)]/75 px-2 py-0.5 text-[12px] font-semibold text-[var(--navy)] whitespace-nowrap">
-                                <StarIcon className="size-3 fill-[var(--gold)] text-[var(--gold)]" />
-                                <span>مميزة</span>
-                              </span>
-                            ) : null}
                           </div>
 
                           {contextParts.length > 0 ? (
@@ -911,12 +902,6 @@ export function ScholarshipsListPage({ searchParams }: { searchParams: ListSearc
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                       <div className="flex flex-wrap items-center gap-2">
                         <ApplicationStatusBadge status={effectiveAppStatus} />
-                        {scholarship.featured ? (
-                          <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[var(--gold)]/40 bg-[var(--gold-soft)]/75 px-2 py-0.5 text-[12px] font-semibold text-[var(--navy)] whitespace-nowrap">
-                            <StarIcon className="size-3 fill-[var(--gold)] text-[var(--gold)]" />
-                            <span>مميزة</span>
-                          </span>
-                        ) : null}
                       </div>
 
                       <ScholarshipDeadlineCell verifiedDeadline={scholarship.verifiedDeadline} />

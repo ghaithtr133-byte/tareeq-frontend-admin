@@ -29,7 +29,6 @@ function country(): Country {
     imageAltEn: "Main image",
     overviewImageUrl: "https://example.invalid/country-overview-old.png",
     overviewImageAltAr: "صورة نظرة عامة قديمة",
-    displayOrder: 1,
     status: "PUBLISHED",
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",

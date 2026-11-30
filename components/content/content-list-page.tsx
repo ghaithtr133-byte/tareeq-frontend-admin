@@ -29,7 +29,6 @@ import {
   PlusIcon,
   RotateCcwIcon,
   SlidersHorizontalIcon,
-  StarIcon,
 } from "@/components/ui/admin-icons";
 import { useContentList, useContentSelectors } from "@/hook/queries/use-content-queries";
 import {
@@ -571,7 +570,7 @@ export function ContentListPage({
                 <select
                   id={`sort-${resource}`}
                   value={String(filterValues.sort ?? definition.sorts[0]?.value ?? "newest")}
-                  onChange={(event) => applyPatch({ sort: event.target.value || undefined })}
+                  onChange={(event) => applyPatch({ sort: event.target.value === "newest" ? undefined : event.target.value || undefined })}
                   className="h-10 w-full appearance-none rounded-lg border border-[var(--line)] bg-white pr-3 pl-9 text-sm text-[var(--navy)] hover:border-[var(--line-strong)] focus:border-[var(--gold)] focus:outline-none"
                 >
                   {definition.sorts.map((sort) => (
@@ -921,15 +920,6 @@ export function ContentListPage({
                           >
                             {contentTitle(resource, record)}
                           </Link>
-                          {record.featured ? (
-                            <span
-                              title="محتوى مميز"
-                              className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-[var(--gold-dark)]"
-                            >
-                              <StarIcon className="size-3.5 fill-[var(--gold)] text-[var(--gold)]" />
-                              <span>مميز</span>
-                            </span>
-                          ) : null}
                         </div>
                         <p className="truncate text-xs text-[var(--muted)]">
                           <bdi dir="ltr">{record.slug}</bdi>
@@ -983,15 +973,6 @@ export function ContentListPage({
                     </h3>
                     <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--muted)]">
                       <bdi dir="ltr">{record.slug}</bdi>
-                      {record.featured ? (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span className="inline-flex items-center gap-1 font-semibold text-[var(--gold-dark)]">
-                            <StarIcon className="size-3 fill-[var(--gold)] text-[var(--gold)]" />
-                            <span>مميز</span>
-                          </span>
-                        </>
-                      ) : null}
                     </div>
                   </div>
                   <StatusBadge status={record.status} />

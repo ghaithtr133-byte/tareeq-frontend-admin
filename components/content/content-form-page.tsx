@@ -371,7 +371,7 @@ export function ContentFormPage({
     [definition.fields, resource],
   );
 
-  const countrySelector = useContentSelector("countries", "manual", {
+  const countrySelector = useContentSelector("countries", "newest", {
     available: relationships.countries,
   });
   const universitySelector = useContentSelector("universities", "name", {
