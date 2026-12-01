@@ -56,7 +56,10 @@ export function CitiesManagementPage() {
   const mobileSentinelRef = useRef<HTMLDivElement>(null);
 
   const countries = useContentSelectors({ countries: true });
-  const countryItems = countries.countries.data?.items ?? [];
+  const countryItems = useMemo(
+    () => countries.countries.data?.items ?? [],
+    [countries.countries.data?.items],
+  );
   const countryOptions = useMemo(
     () => countryItems.map((country) => ({ value: country.id, label: country.nameAr, sublabel: country.nameEn ?? country.slug })),
     [countryItems],
@@ -262,10 +265,12 @@ export function CitiesManagementPage() {
         </div>
       ) : (
         <>
-          <DebouncedSearchBar value={params.search} onDebouncedChange={(search) => setParams((current) => ({ ...current, page: 1, search }))} delayMs={1000} placeholder="ابحث عن مدينة..." ariaLabel="بحث في المدن" isFetching={list.isFetching || mobileList.isFetching} />
-          <div className={`${panelClass} grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end`}>
-            <SearchableSelect label="الدولة" value={params.countryId} onChange={(countryId) => setParams((current) => ({ ...current, page: 1, countryId }))} options={countryOptions} placeholder="كل الدول" clearLabel="كل الدول" isLoading={countries.countries.isFetching} isError={countries.countries.isError} onRetry={() => void countries.countries.refetch()} />
+          <div className="flex flex-wrap items-end gap-3">
+            <DebouncedSearchBar className="w-full sm:w-80 sm:max-w-xs sm:shrink-0" value={params.search} onDebouncedChange={(search) => setParams((current) => ({ ...current, page: 1, search }))} delayMs={1000} placeholder="ابحث عن مدينة..." ariaLabel="بحث في المدن" isFetching={list.isFetching || mobileList.isFetching} />
+            <div className="flex flex-1 flex-wrap items-end gap-3">
+            <SearchableSelect className="w-full sm:w-48" label="الدولة" value={params.countryId} onChange={(countryId) => setParams((current) => ({ ...current, page: 1, countryId }))} options={countryOptions} placeholder="كل الدول" clearLabel="كل الدول" isLoading={countries.countries.isFetching} isError={countries.countries.isError} onRetry={() => void countries.countries.refetch()} />
             {hasFilters ? <button type="button" onClick={() => setParams({ page: 1, search: "", countryId: "" })} className={buttonClass}><RotateCcwIcon className="size-3.5" />إعادة ضبط</button> : null}
+            </div>
           </div>
 
           {notice ? <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">{notice}</p> : null}

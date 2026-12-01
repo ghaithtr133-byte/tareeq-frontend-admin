@@ -38,3 +38,10 @@ test("list controls do not expose page-size selectors", () => {
   assert.doesNotMatch(source("components/content/countries-list-page.tsx"), /COUNTRY_PAGE_LIMIT_OPTIONS/);
   assert.doesNotMatch(source("components/faqs/faq-page.tsx"), /aria-label="عدد السجلات"/);
 });
+
+test("shared pagination stays hidden for a single page and renders without a card wrapper", () => {
+  const file = source("components/ui/numbered-pagination.tsx");
+  assert.match(file, /if \(totalPages <= 1\) return null/);
+  assert.match(file, /className="flex justify-center"/);
+  assert.doesNotMatch(file, /rounded-2xl border border-\[var\(--line\)\] bg-white/);
+});

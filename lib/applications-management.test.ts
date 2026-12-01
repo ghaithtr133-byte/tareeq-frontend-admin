@@ -63,6 +63,12 @@ test("TA-71: Application detail protects submitted data and resolves relations w
   assert.match(source, /useContentDetail\(resource, id \?\? undefined\)/);
   assert.match(source, /function EmailDetail/);
   assert.match(source, /mailto:\$\{email\}/);
+  assert.match(source, /مراسلة المتقدم/);
+  assert.match(source, /CheckIcon/);
+  assert.match(source, /setTimeout\(\(\) => setCopied\(false\), 2500\)/);
+  assert.match(source, /<span>مسح الملاحظة<\/span>/);
+  assert.doesNotMatch(source, /مسح الملاحظة \(null\)/);
+  assert.doesNotMatch(source, /#\{id\}/);
   assert.match(source, /beforeunload/);
   assert.doesNotMatch(source, /موافقة سياسة الخصوصية/);
   assert.doesNotMatch(source, /معرّف الدولة المرتبط|معرّف الجامعة المرتبطة|معرّف المنحة المرتبطة/);

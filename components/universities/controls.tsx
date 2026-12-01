@@ -6,7 +6,7 @@ import { useDirectoryList } from "@/hook/queries/use-university-management";
 import { useAdminAccess } from "@/providers/admin-access-provider";
 import { uuidSchema } from "@/lib/university-schemas";
 import { SearchableSelect, type SearchableSelectOption } from "@/components/ui/searchable-select";
-import { ChevronLeftIcon, ChevronRightIcon } from "@/components/ui/admin-icons";
+import { NumberedPagination } from "@/components/ui/numbered-pagination";
 
 export const inputClass =
   "min-h-10 w-full min-w-0 rounded-lg border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] placeholder:text-[var(--muted)]/80 hover:border-[var(--line-strong)] focus:border-[var(--gold)] focus:outline-none";
@@ -38,38 +38,7 @@ export function PageControls({
 }) {
   if (!data) return null;
   const { page, totalPages, total } = data.pagination;
-  return (
-    <nav
-      aria-label="صفحات السجلات"
-      className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--line)] bg-white px-4 py-3 text-sm shadow-[var(--shadow-card)]"
-    >
-      <span className="text-xs font-medium text-[var(--muted)] tabular-nums">
-        صفحة <strong className="text-[var(--navy)]">{page}</strong> من{" "}
-        <strong className="text-[var(--navy)]">{Math.max(1, totalPages)}</strong> ·{" "}
-        <strong className="text-[var(--navy)]">{total}</strong> سجل
-      </span>
-      <div className="flex items-center gap-2">
-        <button
-          className={buttonClass}
-          type="button"
-          disabled={page <= 1}
-          onClick={() => change(page - 1)}
-        >
-          <ChevronRightIcon className="size-4" />
-          <span>السابق</span>
-        </button>
-        <button
-          className={buttonClass}
-          type="button"
-          disabled={page >= totalPages}
-          onClick={() => change(page + 1)}
-        >
-          <span>التالي</span>
-          <ChevronLeftIcon className="size-4" />
-        </button>
-      </div>
-    </nav>
-  );
+  return <NumberedPagination page={page} totalPages={totalPages} total={total} itemLabel="سجل" onPageChange={change} />;
 }
 
 /** Retain the selected UUID even outside the current server-side search page. */
@@ -148,11 +117,8 @@ export function DirectorySelector({
       }
       dropdownFooter={
         pagination && pagination.totalPages > 1 ? (
-          <div className="flex items-center justify-between text-[var(--muted)]">
-            <span className="tabular-nums">
-              صفحة {pagination.page} من {pagination.totalPages}
-            </span>
-            <div className="flex gap-1.5">
+          <div className="flex justify-center">
+            <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 disabled={pagination.page <= 1}
@@ -161,6 +127,9 @@ export function DirectorySelector({
               >
                 السابق
               </button>
+              <span aria-current="page" className="inline-flex min-w-7 justify-center rounded border border-[var(--navy)] bg-[var(--navy)] px-2 py-0.5 font-bold text-white tabular-nums">
+                {pagination.page}
+              </span>
               <button
                 type="button"
                 disabled={pagination.page >= pagination.totalPages}

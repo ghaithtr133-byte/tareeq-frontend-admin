@@ -24,15 +24,16 @@ export function FaqParentSelector({
   const [search, setSearch] = useState("");
   const parents = useFaqParents(scope, page, search);
 
-  if (scope === "GLOBAL") {
-    return (
-      <div className="flex min-h-10 items-end">
-        <p className="w-full rounded-lg border border-dashed border-[var(--line)] bg-[var(--surface-subtle)] px-3 py-2 text-xs text-[var(--muted)]">
-          النطاق العام يعرض الأسئلة الشائعة للصفحة الرئيسية دون ارتباط بسجل محدد.
-        </p>
-      </div>
-    );
-  }
+    if (scope === "GLOBAL") {
+      return
+      //  (
+      //   <div className="flex min-h-10 items-end">
+      //     <p className="w-full rounded-lg border border-dashed border-[var(--line)] bg-[var(--surface-subtle)] px-3 py-2 text-xs text-[var(--muted)]">
+      //       النطاق العام يعرض الأسئلة الشائعة للصفحة الرئيسية دون ارتباط بسجل محدد.
+      //     </p>
+      //   </div>
+      // );
+    }
 
   const options: SearchableSelectOption[] = (parents.data?.items ?? []).map((item) => ({
     value: item.id,
@@ -82,11 +83,8 @@ export function FaqParentSelector({
         emptyMessage="لا توجد سجلات مطابقة."
         dropdownFooter={
           pagination && pagination.totalPages > 1 ? (
-            <div className="flex items-center justify-between text-[var(--muted)]">
-              <span className="tabular-nums">
-                صفحة {pagination.page} من {pagination.totalPages}
-              </span>
-              <div className="flex gap-1.5">
+          <div className="flex justify-center">
+              <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   disabled={pagination.page <= 1}
@@ -95,6 +93,9 @@ export function FaqParentSelector({
                 >
                   السابق
                 </button>
+                <span aria-current="page" className="inline-flex min-w-7 justify-center rounded border border-[var(--navy)] bg-[var(--navy)] px-2 py-0.5 font-bold text-white tabular-nums">
+                  {pagination.page}
+                </span>
                 <button
                   type="button"
                   disabled={pagination.page >= pagination.totalPages}

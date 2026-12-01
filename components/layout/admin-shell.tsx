@@ -81,9 +81,11 @@ function Sidebar({
   user,
   activeItem,
   collapsed = false,
+  mobile = false,
   onNavigate,
 }: Pick<AdminShellProps, "user" | "activeItem"> & {
   collapsed?: boolean;
+  mobile?: boolean;
   onNavigate: () => void;
 }) {
   const items = navigationForRole(user.role);
@@ -101,11 +103,11 @@ function Sidebar({
   return (
     <aside
       className={`flex h-full flex-col overflow-hidden bg-[var(--navy)] text-white transition-[width] duration-200 ${
-        collapsed ? "w-[76px] px-2.5 py-5" : "w-[76px] px-2.5 py-5 xl:w-68 xl:px-3.5"
+        collapsed ? "w-[76px] px-2.5 py-5" : mobile ? "w-72 px-3.5 py-5" : "w-[76px] px-2.5 py-5 xl:w-68 xl:px-3.5"
       }`}
       aria-label="التنقل الإداري"
     >
-      <div className={`shrink-0 border-b border-white/10 pb-4 ${collapsed ? "px-0.5" : "px-0.5 xl:px-2"}`}>
+      <div className={`shrink-0 border-b border-white/10 pb-4 ${collapsed ? "px-0.5" : mobile ? "px-2" : "px-0.5 xl:px-2"}`}>
         <BrandMark collapsed={collapsed} />
       </div>
 
@@ -113,7 +115,7 @@ function Sidebar({
         {groupedItems.map((section) => (
           <div key={section.group}>
             {!collapsed ? (
-              <p className="mb-1.5 hidden px-3 text-[11px] font-semibold text-slate-400 xl:block">{section.label}</p>
+              <p className={`mb-1.5 px-3 text-[11px] font-semibold text-slate-400 ${mobile ? "block" : "hidden xl:block"}`}>{section.label}</p>
             ) : (
               <div className="mx-3 mb-2 border-t border-white/10 first:hidden" aria-hidden="true" />
             )}
@@ -128,12 +130,12 @@ function Sidebar({
                         aria-disabled="true"
                         title={`${item.label} — ملغاة`}
                         className={`flex cursor-not-allowed items-center rounded-xl text-sm font-medium text-slate-400 opacity-70 ${
-                          collapsed ? "justify-center px-2 py-2.5" : "justify-center px-2 py-2.5 xl:justify-start xl:gap-3 xl:px-3"
+                          collapsed ? "justify-center px-2 py-2.5" : mobile ? "justify-start gap-3 px-3 py-2.5" : "justify-center px-2 py-2.5 xl:justify-start xl:gap-3 xl:px-3"
                         }`}
                       >
                         <NavigationIcon item={item.id} className="size-[18px] shrink-0 text-slate-400" />
                         {!collapsed ? (
-                          <span className="hidden min-w-0 items-center gap-2 xl:flex">
+                          <span className={`min-w-0 items-center gap-2 ${mobile ? "flex" : "hidden xl:flex"}`}>
                             <span className="truncate">{item.label}</span>
                             <span className="rounded-md border border-white/15 px-1.5 py-0.5 text-[10px] font-bold text-slate-300">
                               ملغاة
@@ -149,7 +151,7 @@ function Sidebar({
                         aria-label={collapsed ? item.label : undefined}
                         aria-current={active ? "page" : undefined}
                         className={`group flex items-center rounded-xl text-sm transition-colors duration-150 ${
-                          collapsed ? "justify-center px-2 py-2.5" : "justify-center px-2 py-2.5 xl:justify-start xl:gap-3 xl:px-3"
+                          collapsed ? "justify-center px-2 py-2.5" : mobile ? "justify-start gap-3 px-3 py-2.5" : "justify-center px-2 py-2.5 xl:justify-start xl:gap-3 xl:px-3"
                         } ${
                           active
                             ? "bg-white/14 font-semibold text-white shadow-xs ring-1 ring-white/15"
@@ -162,7 +164,7 @@ function Sidebar({
                             active ? "text-[var(--gold-soft)]" : "text-slate-300 group-hover:text-white"
                           }`}
                         />
-                        {!collapsed ? <span className="hidden truncate xl:block">{item.label}</span> : null}
+                        {!collapsed ? <span className={`truncate ${mobile ? "block" : "hidden xl:block"}`}>{item.label}</span> : null}
                       </Link>
                     )}
                   </li>
@@ -183,8 +185,8 @@ function Sidebar({
           <ShieldCheckIcon className="size-4 text-[var(--gold-soft)]" />
         ) : (
           <>
-            <ShieldCheckIcon className="size-4 text-[var(--gold-soft)] xl:hidden" />
-            <div className="hidden items-center justify-between gap-2 xl:flex">
+            <ShieldCheckIcon className={`size-4 text-[var(--gold-soft)] ${mobile ? "hidden" : "xl:hidden"}`} />
+            <div className={`items-center justify-between gap-2 ${mobile ? "flex" : "hidden xl:flex"}`}>
               <span className="text-slate-300">{getRoleLabel(user.role)}</span>
               <span dir="ltr" className="font-mono text-[11px] font-medium text-white/90">
                 {user.role}
@@ -284,6 +286,7 @@ export function AdminShell({
 
   return (
     <div
+      data-sidebar-collapsed={sidebarCollapsed ? "true" : "false"}
       className={`min-h-dvh bg-[var(--background)] lg:grid lg:grid-cols-[76px_minmax(0,1fr)] ${
         sidebarCollapsed ? "xl:grid-cols-[76px_minmax(0,1fr)]" : "xl:grid-cols-[17rem_minmax(0,1fr)]"
       }`}
@@ -322,11 +325,7 @@ export function AdminShell({
               aria-expanded={!sidebarCollapsed}
               title={sidebarCollapsed ? "توسيع القائمة الجانبية" : "طي القائمة الجانبية"}
             >
-              {sidebarCollapsed ? (
-                <PanelRightOpenIcon className="size-[18px]" />
-              ) : (
-                <PanelRightCloseIcon className="size-[18px]" />
-              )}
+              {sidebarCollapsed ? <PanelRightOpenIcon className="size-[18px]" /> : <PanelRightCloseIcon className="size-[18px]" />}
             </button>
 
             <Link
@@ -338,18 +337,6 @@ export function AdminShell({
               <AdminLogo compact />
             </Link>
 
-            <div className="min-w-0">
-              {activeItem !== "dashboard" ? (
-                <div className="hidden items-center gap-1.5 text-xs text-[var(--muted)] sm:flex">
-                  <Link href="/admin" className="hover:text-[var(--navy)] hover:underline">
-                    لوحة التحكم
-                  </Link>
-                  <ChevronLeftIcon className="size-3.5" />
-                  <span className="truncate">{title}</span>
-                </div>
-              ) : null}
-              <h1 className="truncate text-base font-bold text-[var(--navy)] sm:text-lg">{title}</h1>
-            </div>
           </div>
 
           <div ref={accountMenuContainerRef} className="relative shrink-0">
@@ -441,7 +428,19 @@ export function AdminShell({
         </header>
 
         <main className="min-w-0 flex-1 overflow-x-clip p-4 sm:p-6 lg:p-7">
-          <div className="mx-auto w-full max-w-7xl">{children}</div>
+          <div className="mx-auto w-full max-w-7xl space-y-4">
+            {activeItem !== "dashboard" ? (
+              <nav aria-label="مسار الصفحة" className="flex min-w-0 items-center gap-1.5 text-xs text-[var(--muted)]">
+                <Link href="/admin" className="shrink-0 hover:text-[var(--navy)] hover:underline">
+                  لوحة التحكم
+                </Link>
+                <ChevronLeftIcon className="size-3.5 shrink-0" />
+                <span className="truncate" aria-current="page">{title}</span>
+              </nav>
+            ) : null}
+            <h1 className="sr-only">{title}</h1>
+            {children}
+          </div>
         </main>
       </div>
 
@@ -473,7 +472,7 @@ export function AdminShell({
             >
               <CloseIcon className="size-4" />
             </button>
-            <Sidebar user={user} activeItem={activeItem} onNavigate={() => setDrawerOpen(false)} />
+            <Sidebar user={user} activeItem={activeItem} mobile onNavigate={() => setDrawerOpen(false)} />
           </div>
         </dialog>
       ) : null}

@@ -664,30 +664,30 @@ export function ContentListPage({
                   placeholder="الكل"
                   clearLabel="الكل"
                 />
-                <div className="min-w-0">
+                <div className="w-full min-w-0 sm:w-48">
                   <label
                     htmlFor="limit-universities"
                     className="mb-1.5 block text-xs font-semibold text-[var(--navy)]"
                   >
                     عدد النتائج
                   </label>
-                  <select
+                  <div className="relative"><select
                     id="limit-universities"
                     value={String(filterValues.limit ?? 12)}
                     onChange={(event) => applyPatch({ limit: Number(event.target.value) })}
-                    className="h-10 w-full rounded-lg border border-[var(--line)] bg-white px-3 text-sm text-[var(--navy)] tabular-nums hover:border-[var(--line-strong)] focus:border-[var(--gold)] focus:outline-none"
+                    className="h-10 w-full appearance-none rounded-lg border border-[var(--line)] bg-white px-3 pl-9 text-sm text-[var(--navy)] tabular-nums hover:border-[var(--line-strong)] focus:border-[var(--gold)] focus:outline-none"
                   >
                     <option value="12">12 سجل</option>
                     <option value="24">24 سجل</option>
                     <option value="50">50 سجل</option>
-                  </select>
+                  </select><ChevronDownIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--muted)]" /></div>
                 </div>
               </div>
             ) : null}
 
             {resource === "scholarships" ? (
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <div className="min-w-0">
+                <div className="w-full min-w-0 sm:w-48">
                   <label
                     htmlFor="uni-search-filter"
                     className="mb-1.5 block text-xs font-semibold text-[var(--navy)]"
@@ -763,16 +763,16 @@ export function ContentListPage({
                   >
                     عدد النتائج
                   </label>
-                  <select
+                  <div className="relative"><select
                     id="limit-scholarships"
                     value={String(filterValues.limit ?? 12)}
                     onChange={(event) => applyPatch({ limit: Number(event.target.value) })}
-                    className="h-10 w-full rounded-lg border border-[var(--line)] bg-white px-3 text-sm text-[var(--navy)] tabular-nums hover:border-[var(--line-strong)] focus:border-[var(--gold)] focus:outline-none"
+                    className="h-10 w-full appearance-none rounded-lg border border-[var(--line)] bg-white px-3 pl-9 text-sm text-[var(--navy)] tabular-nums hover:border-[var(--line-strong)] focus:border-[var(--gold)] focus:outline-none"
                   >
                     <option value="12">12 سجل</option>
                     <option value="24">24 سجل</option>
                     <option value="50">50 سجل</option>
-                  </select>
+                  </select><ChevronDownIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--muted)]" /></div>
                 </div>
                 <div className="sm:col-span-2 lg:col-span-4">
                   <SwitchToggle
@@ -805,23 +805,23 @@ export function ContentListPage({
                     options={scholarshipOptions}
                     placeholder="يتطلب معامل scholarship في الخادم"
                   />
-                  <div className="min-w-0">
+                  <div className="w-full min-w-0 sm:w-48">
                     <label
                       htmlFor="limit-articles"
                       className="mb-1.5 block text-xs font-semibold text-[var(--navy)]"
                     >
                       عدد النتائج
                     </label>
-                    <select
+                    <div className="relative"><select
                       id="limit-articles"
                       value={String(filterValues.limit ?? 12)}
                       onChange={(event) => applyPatch({ limit: Number(event.target.value) })}
-                      className="h-10 w-full rounded-lg border border-[var(--line)] bg-white px-3 text-sm text-[var(--navy)] tabular-nums hover:border-[var(--line-strong)] focus:border-[var(--gold)] focus:outline-none"
+                      className="h-10 w-full appearance-none rounded-lg border border-[var(--line)] bg-white px-3 pl-9 text-sm text-[var(--navy)] tabular-nums hover:border-[var(--line-strong)] focus:border-[var(--gold)] focus:outline-none"
                     >
                       <option value="12">12 سجل</option>
                       <option value="24">24 سجل</option>
                       <option value="50">50 سجل</option>
-                    </select>
+                    </select><ChevronDownIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--muted)]" /></div>
                   </div>
                 </div>
                 <p className="text-[11px] text-[var(--muted)]">

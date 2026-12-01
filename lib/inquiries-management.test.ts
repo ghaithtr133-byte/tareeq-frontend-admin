@@ -51,6 +51,12 @@ test("TA-72: shared inquiry UI uses fixed server pagination, five-card batches a
   assert.doesNotMatch(list, /name="limit"/);
   assert.match(detail, /فتح واتساب/);
   assert.match(detail, /mailto:/);
-  assert.match(detail, /ملاحظة خاصة بفريق الإدارة، ولا تظهر للمستفسر/);
+  assert.match(detail, /مراسلة صاحب الاستفسار/);
+  assert.match(detail, /CheckIcon/);
+  assert.doesNotMatch(detail, /ملاحظة خاصة بفريق الإدارة، ولا تظهر للمستفسر/);
+  assert.match(detail, /setTimeout\(\(\) => setCopied\(false\), 2500\)/);
+  assert.match(detail, /enabled:cursor-pointer/);
+  assert.doesNotMatch(detail, /مسح الملاحظة \(null\)/);
+  assert.doesNotMatch(detail, /#\{id\}/);
   assert.match(route, /parseSubmissionFilters\("inquiries"/);
 });

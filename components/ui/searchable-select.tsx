@@ -39,6 +39,7 @@ interface SearchableSelectProps {
   labelAction?: React.ReactNode;
   size?: "default" | "comfortable";
   selectedLabel?: string;
+  className?: string;
 }
 
 export function SearchableSelect({
@@ -69,6 +70,7 @@ export function SearchableSelect({
   labelAction,
   size = "default",
   selectedLabel,
+  className,
 }: SearchableSelectProps) {
   const comfortable = size === "comfortable";
   const generatedId = useId();
@@ -190,7 +192,7 @@ export function SearchableSelect({
   }
 
   return (
-    <div ref={containerRef} className="relative min-w-0" onKeyDown={handleKeyDown}>
+    <div ref={containerRef} className={`relative min-w-0 ${className ?? ""}`} onKeyDown={handleKeyDown}>
       <div className="mb-1.5 flex items-center justify-between gap-2">
         <label
           htmlFor={triggerId}

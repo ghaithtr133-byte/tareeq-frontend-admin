@@ -62,6 +62,12 @@ pre,
   font-variant-numeric: tabular-nums;
 }
 
+@media (min-width: 1280px) {
+  [data-sidebar-collapsed="true"] .admin-table-wide {
+    display: table-cell;
+  }
+}
+
 button:focus-visible,
 input:focus-visible,
 textarea:focus-visible,

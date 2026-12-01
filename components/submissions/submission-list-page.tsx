@@ -22,7 +22,7 @@ import {
   type SubmissionSearchParams,
 } from "@/lib/submissions";
 import { useAdminAccess } from "@/providers/admin-access-provider";
-import { RotateCcwIcon, SlidersHorizontalIcon } from "@/components/ui/admin-icons";
+import { ChevronDownIcon, RotateCcwIcon } from "@/components/ui/admin-icons";
 import { SortableTableHeader } from "@/components/ui/sortable-table-header";
 import { NumberedPagination } from "@/components/ui/numbered-pagination";
 import { activateRecordNavigation } from "@/components/ui/record-navigation";
@@ -155,18 +155,6 @@ export function SubmissionListPage({
     return `/admin/${resource}/${item.id}${returnQuery ? `?${returnQuery}` : ""}`;
   }
 
-  function detailLink(item: Submission) {
-    return (
-      <Link
-        href={detailPath(item)}
-        className="inline-flex h-9 items-center gap-1 rounded-lg border border-[var(--line)] bg-white px-3 text-xs font-semibold text-[var(--navy)] transition-colors hover:border-[var(--navy)] hover:bg-[var(--navy)] hover:text-white whitespace-nowrap"
-        aria-label={`عرض تفاصيل ${item.fullName}`}
-      >
-        <span>عرض التفاصيل</span>
-      </Link>
-    );
-  }
-
   return (
     <section className="min-w-0 space-y-5">
       <header>
@@ -179,79 +167,83 @@ export function SubmissionListPage({
         </p>
       </header>
 
-      {/* Auto-apply Filters Bar */}
-      <div className="space-y-3 rounded-2xl border border-[var(--line)] bg-white p-4 shadow-[var(--shadow-card)]">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] pb-2.5">
-          <div className="flex items-center gap-2">
-            <SlidersHorizontalIcon className="size-4 text-[var(--gold-dark)]" />
-            <h3 className="text-sm font-bold text-[var(--navy)]">تصفية النتائج</h3>
+      {/* Auto-apply filters */}
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="w-full sm:w-48">
+          <SubmissionField label="الحالة">
+            <div className="relative">
+              <select
+                name="status"
+                value={filters.status ?? ""}
+                onChange={(event) =>
+                  patchFilters({ status: event.target.value || undefined })
+                }
+                className={`${submissionControlClass} appearance-none pl-9`}
+              >
+                <option value="">كل الحالات</option>
+                {submissionStatuses.map((status) => (
+                  <option key={status} value={status}>
+                    {submissionStatusLabels[status]}
+                  </option>
+                ))}
+              </select>
+              <ChevronDownIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--muted)]" />
+            </div>
+          </SubmissionField>
+        </div>
+
+          {resource === "applications" ? (
+            <div className="w-full sm:w-48">
+            <SubmissionField label="نوع الطلب">
+              <div className="relative">
+                <select
+                  name="applicationType"
+                  value={filters.applicationType ?? ""}
+                  onChange={(event) =>
+                    patchFilters({ applicationType: event.target.value || undefined })
+                  }
+                  className={`${submissionControlClass} appearance-none pl-9`}
+                >
+                  <option value="">كل الأنواع</option>
+                  {applicationTypes.map((type) => (
+                    <option key={type} value={type}>
+                      {applicationTypeLabels[type]}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDownIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--muted)]" />
+              </div>
+            </SubmissionField>
+            </div>
+          ) : null}
+
+          <div className="w-full sm:w-48 md:hidden">
+            <SubmissionField label="الترتيب">
+              <div className="relative">
+                <select
+                  name="sort"
+                  value={filters.sort ?? "newest"}
+                  onChange={(event) => patchFilters({ sort: event.target.value })}
+                  className={`${submissionControlClass} appearance-none pl-9`}
+                >
+                  <option value="newest">الأحدث أولًا</option>
+                  <option value="oldest">الأقدم أولًا</option>
+                  <option value="updated">آخر تحديث</option>
+                </select>
+                <ChevronDownIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--muted)]" />
+              </div>
+            </SubmissionField>
           </div>
+
           {hasActiveFilters ? (
             <Link
               href={pathname}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 text-xs font-semibold text-[var(--navy)] hover:bg-slate-50"
+              className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 text-xs font-semibold text-[var(--navy)] hover:bg-slate-50"
             >
               <RotateCcwIcon className="size-3.5 text-[var(--muted)]" />
               <span>إعادة ضبط</span>
             </Link>
           ) : null}
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          <SubmissionField label="الحالة">
-            <select
-              name="status"
-              value={filters.status ?? ""}
-              onChange={(event) =>
-                patchFilters({ status: event.target.value || undefined })
-              }
-              className={submissionControlClass}
-            >
-              <option value="">كل الحالات</option>
-              {submissionStatuses.map((status) => (
-                <option key={status} value={status}>
-                  {submissionStatusLabels[status]}
-                </option>
-              ))}
-            </select>
-          </SubmissionField>
-
-          {resource === "applications" ? (
-            <SubmissionField label="نوع الطلب">
-              <select
-                name="applicationType"
-                value={filters.applicationType ?? ""}
-                onChange={(event) =>
-                  patchFilters({ applicationType: event.target.value || undefined })
-                }
-                className={submissionControlClass}
-              >
-                <option value="">كل الأنواع</option>
-                {applicationTypes.map((type) => (
-                  <option key={type} value={type}>
-                    {applicationTypeLabels[type]}
-                  </option>
-                ))}
-              </select>
-            </SubmissionField>
-          ) : null}
-
-          <div className="md:hidden">
-            <SubmissionField label="الترتيب">
-              <select
-                name="sort"
-                value={filters.sort ?? "newest"}
-                onChange={(event) => patchFilters({ sort: event.target.value })}
-                className={submissionControlClass}
-              >
-                <option value="newest">الأحدث أولًا</option>
-                <option value="oldest">الأقدم أولًا</option>
-                <option value="updated">آخر تحديث</option>
-              </select>
-            </SubmissionField>
-          </div>
-
-        </div>
       </div>
 
       {mockEnabled ? (
@@ -295,7 +287,6 @@ export function SubmissionListPage({
                         onSort={() => patchFilters({ sort: "updated" })}
                         className="hidden px-4 py-3.5 lg:table-cell"
                       />
-                      <th scope="col" className="px-4 py-3.5 whitespace-nowrap">إجراء</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--line)]">
@@ -331,7 +322,6 @@ export function SubmissionListPage({
                         <td className="px-4 py-3.5 text-xs text-[var(--muted)] tabular-nums whitespace-nowrap">
                           {submissionDate(item.updatedAt)}
                         </td>
-                        <td className="px-4 py-3.5 whitespace-nowrap">{detailLink(item)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -365,7 +355,6 @@ export function SubmissionListPage({
                     </div>
                     <div className="flex items-center justify-between gap-3 border-t border-[var(--line)] pt-3 text-xs text-[var(--muted)]">
                       <span className="tabular-nums">{submissionDate(item.createdAt)}</span>
-                      {detailLink(item)}
                     </div>
                   </article>
                 ))}

@@ -392,29 +392,29 @@ export function CountriesListPage({ searchParams }: { searchParams: ListSearchPa
         </Link>
       </header>
 
-      {/* Wide Independent Search Bar (1000ms Debounce) */}
-      <DebouncedSearchBar
-        value={filters.search ?? ""}
-        onDebouncedChange={handleDebouncedSearch}
-        delayMs={1000}
-        placeholder="ابحث عن دولة..."
-        ariaLabel="ابحث عن دولة"
-        isFetching={(desktop ? list.isFetching : mobileList.isFetching) && !isPending}
-        resetTrigger={resetCount}
-      />
+      <div className="flex flex-wrap items-end gap-3">
+        <DebouncedSearchBar
+          value={filters.search ?? ""}
+          onDebouncedChange={handleDebouncedSearch}
+          delayMs={1000}
+          placeholder="ابحث عن دولة..."
+          ariaLabel="ابحث عن دولة"
+          isFetching={(desktop ? list.isFetching : mobileList.isFetching) && !isPending}
+          resetTrigger={resetCount}
+          className="w-full sm:w-80 sm:max-w-xs sm:shrink-0"
+        />
 
-      {/* Simplified Borderless Filter Toolbar (Instant Apply, No Apply Button) */}
-      <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-        <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+        {/* Simplified Borderless Filter Toolbar (Instant Apply, No Apply Button) */}
+        <div className="contents">
           {/* Status Select */}
-          <div className="flex items-center gap-2.5">
+          <div className="w-full sm:w-48">
             <label
               htmlFor="countries-status-filter"
-              className="shrink-0 text-[13px] font-semibold text-[var(--navy)]"
+              className="mb-1.5 block text-xs font-semibold text-[var(--navy)]"
             >
               حالة النشر
             </label>
-            <div className="relative min-w-0 flex-1 sm:w-44 sm:flex-initial">
+            <div className="relative">
               <select
                 id="countries-status-filter"
                 value={filters.status ?? ""}
@@ -434,7 +434,7 @@ export function CountriesListPage({ searchParams }: { searchParams: ListSearchPa
           </div>
 
           {/* Featured Switch (OFF = omit featured, ON = featured=true) */}
-          <div className="sm:min-w-[205px]">
+          <div className="shrink-0">
             <SwitchToggle
               id="countries-featured-filter"
               label="عرض المميزة فقط"
@@ -445,8 +445,6 @@ export function CountriesListPage({ searchParams }: { searchParams: ListSearchPa
               }
             />
           </div>
-        </div>
-
         {filtersActive ? (
           <button
             type="button"
@@ -457,6 +455,7 @@ export function CountriesListPage({ searchParams }: { searchParams: ListSearchPa
             <span>إعادة ضبط</span>
           </button>
         ) : null}
+      </div>
       </div>
 
       {/* Inline non-blocking error feedback for row quick-actions */}
@@ -510,10 +509,10 @@ export function CountriesListPage({ searchParams }: { searchParams: ListSearchPa
                   <th scope="col" className="hidden px-4 py-3.5 whitespace-nowrap lg:table-cell">
                     حالة النشر
                   </th>
-                  <th scope="col" className="px-4 py-3.5 whitespace-nowrap">
+                  <th scope="col" className="hidden px-4 py-3.5 whitespace-nowrap md:table-cell">
                     تاريخ الإضافة
                   </th>
-                  <th scope="col" className="rounded-tl-2xl px-5 py-3.5 text-left whitespace-nowrap">
+                  <th scope="col" className="w-px rounded-tl-2xl px-4 py-3.5 text-right whitespace-nowrap">
                     الإجراءات
                   </th>
                 </tr>
@@ -540,7 +539,7 @@ export function CountriesListPage({ searchParams }: { searchParams: ListSearchPa
                       </div>
                     </td>
 
-                    <td className="px-4 py-3.5 align-middle whitespace-nowrap">
+                    <td className="hidden px-4 py-3.5 align-middle whitespace-nowrap md:table-cell">
                       <CountryStatusBadge status={country.status} />
                     </td>
 
@@ -548,7 +547,7 @@ export function CountriesListPage({ searchParams }: { searchParams: ListSearchPa
                       {formatCountryAddedDate(country.createdAt)}
                     </td>
 
-                    <td className="px-5 py-3.5 text-left align-middle whitespace-nowrap">
+                    <td className="w-px px-4 py-3.5 text-right align-middle whitespace-nowrap">
                       <CountryRowActions
                         country={country}
                         isUpdating={updatingId === country.id}
@@ -577,17 +576,20 @@ export function CountriesListPage({ searchParams }: { searchParams: ListSearchPa
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex min-w-0 items-center gap-3">
                     <CountryThumbnail country={country} size="sm" />
-                    <Link
-                      href={`/admin/countries/${country.id}`}
-                      className="truncate text-base font-bold text-[var(--navy)] hover:text-[var(--gold-dark)]"
-                    >
-                      {country.nameAr}
-                    </Link>
+                    <div className="min-w-0">
+                      <Link
+                        href={`/admin/countries/${country.id}`}
+                        className="block truncate text-base font-bold text-[var(--navy)] hover:text-[var(--gold-dark)]"
+                      >
+                        {country.nameAr}
+                      </Link>
+                    </div>
                   </div>
                   <CountryStatusBadge status={country.status} />
                 </div>
 
-                <div className="flex justify-end border-t border-[var(--line)] pt-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-3">
+                  <span className="text-xs tabular-nums text-[var(--muted)]">{formatCountryAddedDate(country.createdAt)}</span>
                   <CountryRowActions
                     country={country}
                     isUpdating={updatingId === country.id}

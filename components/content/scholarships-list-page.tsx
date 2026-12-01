@@ -24,9 +24,7 @@ import {
   CalendarIcon,
   CheckIcon,
   ChevronDownIcon,
-  HelpCircleIcon,
   InboxIcon,
-  MoreVerticalIcon,
   PencilIcon,
   PlusIcon,
   RotateCcwIcon,
@@ -36,7 +34,11 @@ import {
   TrashIcon,
 } from "@/components/ui/admin-icons";
 import { useUpdateContent } from "@/hook/mutations/use-content-mutations";
-import { useContentList, useContentSelector, useInfiniteContentList } from "@/hook/queries/use-content-queries";
+import {
+  useContentList,
+  useContentSelector,
+  useInfiniteContentList,
+} from "@/hook/queries/use-content-queries";
 import { useAdminAccess } from "@/providers/admin-access-provider";
 import type { ListSearchParams } from "@/lib/content-filters";
 import { scholarshipOptionDisplayLabel } from "@/lib/scholarship-form-helpers";
@@ -82,13 +84,19 @@ function PublicationStatusBadge({ status }: { status: PublicationStatus }) {
     <span
       className={`inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2.5 py-1 text-[13px] font-semibold whitespace-nowrap ${publicationBadgeStyles[status]}`}
     >
-      {status === "PUBLISHED" ? <CheckIcon className="size-3.5 text-emerald-700" /> : null}
+      {status === "PUBLISHED" ? (
+        <CheckIcon className="size-3.5 text-emerald-700" />
+      ) : null}
       <span>{scholarshipPublicationStatusLabel(status)}</span>
     </span>
   );
 }
 
-function ApplicationStatusBadge({ status }: { status: ScholarshipApplicationStatus }) {
+function ApplicationStatusBadge({
+  status,
+}: {
+  status: ScholarshipApplicationStatus;
+}) {
   return (
     <span
       className={`inline-flex shrink-0 items-center rounded-md border px-2.5 py-1 text-[13px] font-semibold whitespace-nowrap ${applicationBadgeStyles[status]}`}
@@ -98,10 +106,18 @@ function ApplicationStatusBadge({ status }: { status: ScholarshipApplicationStat
   );
 }
 
-function ScholarshipDeadlineCell({ verifiedDeadline }: { verifiedDeadline: string | null }) {
+function ScholarshipDeadlineCell({
+  verifiedDeadline,
+}: {
+  verifiedDeadline: string | null;
+}) {
   const deadline = formatScholarshipDeadline(verifiedDeadline);
   if (!deadline.isSpecified) {
-    return <span className="text-[14px] text-[var(--muted)] whitespace-nowrap">غير محدد</span>;
+    return (
+      <span className="text-[14px] text-[var(--muted)] whitespace-nowrap">
+        غير محدد
+      </span>
+    );
   }
 
   if (deadline.isExpired) {
@@ -128,47 +144,19 @@ function ScholarshipDeadlineCell({ verifiedDeadline }: { verifiedDeadline: strin
 
 function ScholarshipRowActions({
   scholarship,
-  preferDropUp = false,
   isUpdating,
   onToggleFeatured,
   canHardDelete,
   onDelete,
 }: {
   scholarship: Scholarship;
-  preferDropUp?: boolean;
   isUpdating: boolean;
   onToggleFeatured: (scholarship: Scholarship) => void;
   canHardDelete: boolean;
   onDelete: (scholarship: Scholarship) => void;
 }) {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!menuOpen) return;
-
-    function handleOutside(event: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setMenuOpen(false);
-      }
-    }
-
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setMenuOpen(false);
-      }
-    }
-
-    document.addEventListener("mousedown", handleOutside);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", handleOutside);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [menuOpen]);
-
   return (
-    <div ref={containerRef} className="relative inline-flex items-center gap-1.5">
+    <div className="inline-flex items-center gap-1.5">
       <Link
         href={`/admin/scholarships/${scholarship.id}`}
         aria-label={`تعديل ${scholarship.titleAr}`}
@@ -182,54 +170,34 @@ function ScholarshipRowActions({
         type="button"
         disabled={isUpdating}
         onClick={() => onToggleFeatured(scholarship)}
-        aria-label={scholarship.featured ? `إلغاء تمييز ${scholarship.titleAr}` : `تمييز ${scholarship.titleAr}`}
+        aria-label={
+          scholarship.featured
+            ? `إلغاء تمييز ${scholarship.titleAr}`
+            : `تمييز ${scholarship.titleAr}`
+        }
         title={scholarship.featured ? "إلغاء التمييز" : "تمييز المنحة"}
         className="inline-flex size-9 items-center justify-center rounded-lg border border-[var(--line)] bg-white text-[var(--muted)] transition-colors hover:border-[var(--gold)] hover:bg-[var(--gold-soft)]/50 disabled:cursor-wait disabled:opacity-50"
-      >
-        {isUpdating ? <SpinnerIcon className="size-4 animate-spin text-[var(--gold-dark)]" /> : <StarIcon className={`size-4 ${scholarship.featured ? "fill-[var(--gold)] text-[var(--gold)]" : "text-[var(--muted)]"}`} />}
-      </button>
-
-      <button
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded={menuOpen}
-        aria-label={`خيارات إضافية لمنحة ${scholarship.titleAr}`}
-        disabled={isUpdating}
-        onClick={() => setMenuOpen((open) => !open)}
-        className={`inline-flex size-9 items-center justify-center rounded-lg border transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-          menuOpen
-            ? "border-[var(--gold)] bg-[var(--gold-soft)]/50 text-[var(--navy)]"
-            : "border-[var(--line)] bg-white text-[var(--muted)] hover:border-[var(--line-strong)] hover:bg-slate-50 hover:text-[var(--navy)]"
-        }`}
       >
         {isUpdating ? (
           <SpinnerIcon className="size-4 animate-spin text-[var(--gold-dark)]" />
         ) : (
-          <MoreVerticalIcon className="size-4" />
+          <StarIcon
+            className={`size-4 ${scholarship.featured ? "fill-[var(--gold)] text-[var(--gold)]" : "text-[var(--muted)]"}`}
+          />
         )}
       </button>
 
-      {menuOpen ? (
-        <div
-          role="menu"
-          aria-label={`إجراءات ${scholarship.titleAr}`}
-          className={`absolute left-0 z-30 w-52 rounded-xl border border-[var(--line)] bg-white p-1.5 shadow-[var(--shadow-dropdown)] ${
-            preferDropUp ? "bottom-[calc(100%+0.375rem)]" : "top-[calc(100%+0.375rem)]"
-          }`}
+      {canHardDelete ? (
+        <button
+          type="button"
+          onClick={() => onDelete(scholarship)}
+          aria-label={`حذف ${scholarship.titleAr}`}
+          title="حذف نهائي"
+          className="inline-flex size-9 items-center justify-center rounded-lg border border-red-200 bg-white text-red-700 transition-colors hover:bg-red-50"
         >
-          <Link
-            href={`/admin/faqs?scope=SCHOLARSHIP&parentId=${scholarship.id}`}
-            role="menuitem"
-            onClick={() => setMenuOpen(false)}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-right text-[13px] font-medium text-[var(--navy)] transition-colors hover:bg-slate-50"
-          >
-            <HelpCircleIcon className="size-4 shrink-0 text-[var(--muted)]" />
-            <span>الأسئلة الشائعة للمنحة</span>
-          </Link>
-
-        </div>
+          <TrashIcon className="size-4" />
+        </button>
       ) : null}
-      {canHardDelete ? <button type="button" onClick={() => onDelete(scholarship)} aria-label={`حذف ${scholarship.titleAr}`} title="حذف نهائي" className="inline-flex size-9 items-center justify-center rounded-lg border border-red-200 bg-white text-red-700 transition-colors hover:bg-red-50"><TrashIcon className="size-4" /></button> : null}
     </div>
   );
 }
@@ -252,7 +220,10 @@ function ScholarshipsTableSkeleton() {
 
         <div className="divide-y divide-[var(--line)]">
           {Array.from({ length: 5 }).map((_, index) => (
-            <div key={index} className="grid min-h-[72px] grid-cols-12 items-center gap-3 px-4 py-3.5">
+            <div
+              key={index}
+              className="grid min-h-[72px] grid-cols-12 items-center gap-3 px-4 py-3.5"
+            >
               <div className="col-span-4 space-y-2">
                 <div className="h-4 w-48 animate-pulse rounded bg-slate-200/80" />
                 <div className="h-3 w-32 animate-pulse rounded bg-slate-100" />
@@ -317,7 +288,11 @@ function ScholarshipsEmptyState({
   return (
     <section className="rounded-2xl border border-[var(--line)] bg-white px-6 py-10 text-center shadow-[var(--shadow-card)]">
       <div className="mx-auto mb-3.5 grid size-12 place-items-center rounded-xl border border-[var(--line)] bg-[var(--surface-subtle)] text-[var(--navy)]">
-        {hasFilters ? <SearchIcon className="size-5" /> : <InboxIcon className="size-5" />}
+        {hasFilters ? (
+          <SearchIcon className="size-5" />
+        ) : (
+          <InboxIcon className="size-5" />
+        )}
       </div>
       <h3 className="text-lg font-bold text-[var(--navy)]">
         {hasFilters ? "لا توجد منح مطابقة" : "لا توجد منح دراسية مضافة بعد"}
@@ -351,7 +326,11 @@ function ScholarshipsEmptyState({
   );
 }
 
-export function ScholarshipsListPage({ searchParams }: { searchParams: ListSearchParams }) {
+export function ScholarshipsListPage({
+  searchParams,
+}: {
+  searchParams: ListSearchParams;
+}) {
   const router = useRouter();
   const access = useAdminAccess();
   const pathname = usePathname();
@@ -366,7 +345,10 @@ export function ScholarshipsListPage({ searchParams }: { searchParams: ListSearc
     () => countActiveScholarshipsSecondaryFilters(filters),
     [filters],
   );
-  const filtersActive = useMemo(() => hasActiveScholarshipsFilters(filters), [filters]);
+  const filtersActive = useMemo(
+    () => hasActiveScholarshipsFilters(filters),
+    [filters],
+  );
 
   const mobileFilters = useMemo(() => {
     const { page: _page, limit: _limit, ...rest } = filters;
@@ -375,7 +357,12 @@ export function ScholarshipsListPage({ searchParams }: { searchParams: ListSearc
     return rest;
   }, [filters]);
   const list = useContentList("scholarships", filters, desktop === true);
-  const mobileList = useInfiniteContentList("scholarships", mobileFilters, 5, desktop === false);
+  const mobileList = useInfiniteContentList(
+    "scholarships",
+    mobileFilters,
+    5,
+    desktop === false,
+  );
   const countrySelector = useContentSelector("countries", "newest");
   const universitySelectorParams = useMemo(
     () => (filters.country ? { country: filters.country } : {}),
@@ -389,8 +376,11 @@ export function ScholarshipsListPage({ searchParams }: { searchParams: ListSearc
   const studyLevelCatalog = useScholarshipOptionCatalog("studyLevel");
   const fundingTypeCatalog = useScholarshipOptionCatalog("fundingType");
 
-  const [moreFiltersOpen, setMoreFiltersOpen] = useState(() => secondaryActiveCount > 0);
-  const [prevSecondaryCount, setPrevSecondaryCount] = useState(secondaryActiveCount);
+  const [moreFiltersOpen, setMoreFiltersOpen] = useState(
+    () => secondaryActiveCount > 0,
+  );
+  const [prevSecondaryCount, setPrevSecondaryCount] =
+    useState(secondaryActiveCount);
   if (secondaryActiveCount !== prevSecondaryCount) {
     setPrevSecondaryCount(secondaryActiveCount);
     if (secondaryActiveCount > 0) {
@@ -401,12 +391,17 @@ export function ScholarshipsListPage({ searchParams }: { searchParams: ListSearc
   const [resetCount, setResetCount] = useState(0);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [rowError, setRowError] = useState<string | null>(null);
-  const [scholarshipToDelete, setScholarshipToDelete] = useState<Scholarship | null>(null);
-  const canHardDelete = !access.mockEnabled && (access.user?.role === "ADMIN" || access.user?.role === "SUPER_ADMIN");
+  const [scholarshipToDelete, setScholarshipToDelete] =
+    useState<Scholarship | null>(null);
+  const canHardDelete =
+    !access.mockEnabled &&
+    (access.user?.role === "ADMIN" || access.user?.role === "SUPER_ADMIN");
 
   const applyPatch = useCallback(
     (
-      patch: Partial<Record<keyof ScholarshipListParams, string | number | undefined>>,
+      patch: Partial<
+        Record<keyof ScholarshipListParams, string | number | undefined>
+      >,
       options: { resetPage?: boolean; replace?: boolean } = {},
     ) => {
       const nextParams = buildScholarshipsFilterUrlParams(filters, patch, {
@@ -421,7 +416,10 @@ export function ScholarshipsListPage({ searchParams }: { searchParams: ListSearc
 
   const handleDebouncedSearch = useCallback(
     (nextSearch: string) => {
-      applyPatch({ search: nextSearch || undefined }, { resetPage: true, replace: true });
+      applyPatch(
+        { search: nextSearch || undefined },
+        { resetPage: true, replace: true },
+      );
     },
     [applyPatch],
   );
@@ -495,7 +493,8 @@ export function ScholarshipsListPage({ searchParams }: { searchParams: ListSearc
   const mobileItems = useMemo(() => {
     const unique = new Map<string, Scholarship>();
     for (const page of mobileList.data?.pages ?? []) {
-      for (const scholarship of page.items) unique.set(scholarship.id, scholarship);
+      for (const scholarship of page.items)
+        unique.set(scholarship.id, scholarship);
     }
     return [...unique.values()];
   }, [mobileList.data?.pages]);
@@ -503,14 +502,25 @@ export function ScholarshipsListPage({ searchParams }: { searchParams: ListSearc
   const pagination = list.data?.pagination;
   const isPending = desktop ? list.isPending : mobileList.isPending;
   const isError = desktop ? list.isError : mobileList.isError;
-  const retry = desktop ? () => void list.refetch() : () => void mobileList.refetch();
+  const retry = desktop
+    ? () => void list.refetch()
+    : () => void mobileList.refetch();
   const { fetchNextPage, hasNextPage, isFetchingNextPage } = mobileList;
 
   useEffect(() => {
-    if (desktop !== false || !sentinelRef.current || !hasNextPage || isFetchingNextPage) return;
-    const observer = new IntersectionObserver((entries) => {
-      if (entries[0]?.isIntersecting) void fetchNextPage();
-    }, { rootMargin: "240px" });
+    if (
+      desktop !== false ||
+      !sentinelRef.current ||
+      !hasNextPage ||
+      isFetchingNextPage
+    )
+      return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) void fetchNextPage();
+      },
+      { rootMargin: "240px" },
+    );
     observer.observe(sentinelRef.current);
     return () => observer.disconnect();
   }, [desktop, fetchNextPage, hasNextPage, isFetchingNextPage]);
@@ -539,21 +549,22 @@ export function ScholarshipsListPage({ searchParams }: { searchParams: ListSearc
         </Link>
       </header>
 
-      {/* Independent Search Bar (1000ms Debounce) */}
-      <DebouncedSearchBar
-        value={filters.search ?? ""}
-        onDebouncedChange={handleDebouncedSearch}
-        delayMs={1000}
-        placeholder="ابحث عن منحة..."
-        ariaLabel="ابحث عن منحة"
-        isFetching={(desktop ? list.isFetching : mobileList.isFetching) && !isPending}
-        resetTrigger={resetCount}
-      />
-
-      {/* Primary Filters (All Searchable, Immediate Apply, No Apply Button) */}
       <div className="space-y-3">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="flex flex-wrap items-end gap-3">
+          <DebouncedSearchBar
+            value={filters.search ?? ""}
+            onDebouncedChange={handleDebouncedSearch}
+            delayMs={1000}
+            placeholder="ابحث عن منحة..."
+            ariaLabel="ابحث عن منحة"
+            isFetching={
+              (desktop ? list.isFetching : mobileList.isFetching) && !isPending
+            }
+            resetTrigger={resetCount}
+            className="w-full sm:w-80 sm:max-w-xs sm:shrink-0"
+          />
           <SearchableSelect
+            className="w-full sm:w-48"
             id="scholarships-country-filter"
             label="دولة المنحة"
             value={filters.country ?? ""}
@@ -565,16 +576,22 @@ export function ScholarshipsListPage({ searchParams }: { searchParams: ListSearc
             searchValue={countrySelector.search}
             onSearchChange={countrySelector.setSearch}
             onOpenChange={countrySelector.setOpen}
-            isLoading={countrySelector.isFetching || countrySelector.isSearchPending}
+            isLoading={
+              countrySelector.isFetching || countrySelector.isSearchPending
+            }
             isError={countrySelector.isError}
             onRetry={() => void countrySelector.refetch()}
-            hasMore={!countrySelector.isSearchPending && Boolean(countrySelector.hasNextPage)}
+            hasMore={
+              !countrySelector.isSearchPending &&
+              Boolean(countrySelector.hasNextPage)
+            }
             isLoadingMore={countrySelector.isFetchingNextPage}
             onLoadMore={() => void countrySelector.fetchNextPage()}
             endMessage="تم عرض جميع الدول المطابقة."
           />
 
           <SearchableSelect
+            className="w-full sm:w-48"
             id="scholarships-status-filter"
             label="حالة النشر"
             value={filters.status ?? ""}
@@ -586,69 +603,62 @@ export function ScholarshipsListPage({ searchParams }: { searchParams: ListSearc
           />
 
           <SearchableSelect
+            className="w-full sm:w-48"
             id="scholarships-application-status-filter"
             label="حالة التقديم"
             value={filters.applicationStatus ?? ""}
-            onChange={(value) => applyPatch({ applicationStatus: value || undefined })}
+            onChange={(value) =>
+              applyPatch({ applicationStatus: value || undefined })
+            }
             options={SCHOLARSHIP_APPLICATION_STATUS_FILTER_OPTIONS}
             placeholder="جميع الحالات"
             clearLabel="جميع الحالات"
             searchPlaceholder="ابحث في حالات التقديم..."
           />
 
-          <div className="md:hidden">
+          <div className="w-full sm:w-48 md:hidden">
             <SearchableSelect
               id="scholarships-sort-filter"
               label="ترتيب حسب"
               value={filters.sort ?? "newest"}
-              onChange={(value) => applyPatch({ sort: value === "newest" ? undefined : value || undefined })}
+              onChange={(value) =>
+                applyPatch({
+                  sort: value === "newest" ? undefined : value || undefined,
+                })
+              }
               options={SCHOLARSHIP_SORT_OPTIONS}
               allowClear={false}
               placeholder="الأحدث إضافةً"
               searchPlaceholder="ابحث في خيارات الترتيب..."
             />
           </div>
-        </div>
-
-        {/* Featured Switch + Collapsible Additional Filters Trigger + Reset */}
-        <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-          <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
-            <div className="sm:min-w-[205px]">
-              <SwitchToggle
-                id="scholarships-featured-filter"
-                label="عرض المميزة فقط"
-                checked={filters.featured === "true"}
-                showStarIcon
-                onChange={(checked) =>
-                  applyPatch({ featured: checked ? "true" : undefined })
-                }
-              />
-            </div>
-
-            <button
-              type="button"
-              aria-expanded={moreFiltersOpen}
-              onClick={() => setMoreFiltersOpen((open) => !open)}
-              className={`inline-flex h-10 items-center justify-center gap-2 rounded-xl border px-3.5 text-[13px] font-semibold shadow-[var(--shadow-card)] transition-colors whitespace-nowrap ${
-                moreFiltersOpen || secondaryActiveCount > 0
-                  ? "border-[var(--gold)] bg-[var(--gold-soft)]/55 text-[var(--navy)]"
-                  : "border-[var(--line)] bg-white text-[var(--navy)] hover:bg-slate-50"
-              }`}
-            >
-              <span>فلاتر إضافية</span>
-              {secondaryActiveCount > 0 ? (
-                <span className="inline-flex min-w-5 items-center justify-center rounded-md bg-[var(--navy)] px-1.5 py-0.5 text-[11px] font-bold text-white tabular-nums">
-                  {secondaryActiveCount}
-                </span>
-              ) : null}
-              <ChevronDownIcon
-                className={`size-4 text-[var(--muted)] transition-transform duration-150 ${
-                  moreFiltersOpen ? "rotate-180" : ""
-                }`}
-              />
-            </button>
+          <div className="shrink-0">
+            <SwitchToggle
+              id="scholarships-featured-filter"
+              label="عرض المميزة فقط"
+              checked={filters.featured === "true"}
+              showStarIcon
+              onChange={(checked) =>
+                applyPatch({ featured: checked ? "true" : undefined })
+              }
+            />
           </div>
-
+          <button
+            type="button"
+            aria-expanded={moreFiltersOpen}
+            onClick={() => setMoreFiltersOpen((open) => !open)}
+            className={`inline-flex h-10 items-center justify-center gap-2 rounded-xl border px-3.5 text-[13px] font-semibold shadow-[var(--shadow-card)] transition-colors whitespace-nowrap ${moreFiltersOpen || secondaryActiveCount > 0 ? "border-[var(--gold)] bg-[var(--gold-soft)]/55 text-[var(--navy)]" : "border-[var(--line)] bg-white text-[var(--navy)] hover:bg-slate-50"}`}
+          >
+            <span>فلاتر إضافية</span>
+            {secondaryActiveCount > 0 ? (
+              <span className="inline-flex min-w-5 items-center justify-center rounded-md bg-[var(--navy)] px-1.5 py-0.5 text-[11px] font-bold text-white tabular-nums">
+                {secondaryActiveCount}
+              </span>
+            ) : null}
+            <ChevronDownIcon
+              className={`size-4 text-[var(--muted)] transition-transform duration-150 ${moreFiltersOpen ? "rotate-180" : ""}`}
+            />
+          </button>
           {filtersActive ? (
             <button
               type="button"
@@ -663,13 +673,16 @@ export function ScholarshipsListPage({ searchParams }: { searchParams: ListSearc
 
         {/* Collapsible Additional Filters (University, Study Level, Funding Type) */}
         {moreFiltersOpen ? (
-          <div className="space-y-2.5 rounded-2xl border border-[var(--line)] bg-white p-3.5 shadow-[var(--shadow-card)] sm:p-4">
-            <div className="grid gap-3 sm:grid-cols-3">
+          <div className="space-y-2.5 border-t border-[var(--line)] pt-3">
+            <div className="flex flex-wrap items-end gap-3">
               <SearchableSelect
+                className="w-full sm:w-48"
                 id="scholarships-university-filter"
                 label="الجامعة المرتبطة"
                 value={filters.university ?? ""}
-                onChange={(value) => applyPatch({ university: value || undefined })}
+                onChange={(value) =>
+                  applyPatch({ university: value || undefined })
+                }
                 options={universityOptions}
                 placeholder="الكل"
                 clearLabel="الكل"
@@ -677,20 +690,29 @@ export function ScholarshipsListPage({ searchParams }: { searchParams: ListSearc
                 searchValue={universitySelector.search}
                 onSearchChange={universitySelector.setSearch}
                 onOpenChange={universitySelector.setOpen}
-                isLoading={universitySelector.isFetching || universitySelector.isSearchPending}
+                isLoading={
+                  universitySelector.isFetching ||
+                  universitySelector.isSearchPending
+                }
                 isError={universitySelector.isError}
                 onRetry={() => void universitySelector.refetch()}
-                hasMore={!universitySelector.isSearchPending && Boolean(universitySelector.hasNextPage)}
+                hasMore={
+                  !universitySelector.isSearchPending &&
+                  Boolean(universitySelector.hasNextPage)
+                }
                 isLoadingMore={universitySelector.isFetchingNextPage}
                 onLoadMore={() => void universitySelector.fetchNextPage()}
                 endMessage="تم عرض جميع الجامعات المطابقة."
               />
 
               <SearchableSelect
+                className="w-full sm:w-48"
                 id="scholarships-study-level-filter"
                 label="المستوى الدراسي"
                 value={filters.studyLevel ?? ""}
-                onChange={(value) => applyPatch({ studyLevel: value || undefined })}
+                onChange={(value) =>
+                  applyPatch({ studyLevel: value || undefined })
+                }
                 options={studyLevelOptions}
                 placeholder="جميع المستويات"
                 clearLabel="جميع المستويات"
@@ -698,10 +720,13 @@ export function ScholarshipsListPage({ searchParams }: { searchParams: ListSearc
               />
 
               <SearchableSelect
+                className="w-full sm:w-48"
                 id="scholarships-funding-type-filter"
                 label="نوع التمويل"
                 value={filters.fundingType ?? ""}
-                onChange={(value) => applyPatch({ fundingType: value || undefined })}
+                onChange={(value) =>
+                  applyPatch({ fundingType: value || undefined })
+                }
                 options={fundingTypeOptions}
                 placeholder="جميع الأنواع"
                 clearLabel="جميع الأنواع"
@@ -709,10 +734,11 @@ export function ScholarshipsListPage({ searchParams }: { searchParams: ListSearc
               />
             </div>
 
-            {studyLevelCatalog.isDesignOnlyCatalog || fundingTypeCatalog.isDesignOnlyCatalog ? (
+            {studyLevelCatalog.isDesignOnlyCatalog ||
+            fundingTypeCatalog.isDesignOnlyCatalog ? (
               <p className="text-xs leading-5 text-[var(--muted)]">
-                تعتمد خيارات المستوى الدراسي ونوع التمويل على القائمة الموحدة المعتمدة حاليًا بانتظار
-                ربط جلب الكتالوج من الخادم في الواجهة.
+                تعتمد خيارات المستوى الدراسي ونوع التمويل على القائمة الموحدة
+                المعتمدة حاليًا بانتظار ربط جلب الكتالوج من الخادم في الواجهة.
               </p>
             ) : null}
           </div>
@@ -754,13 +780,16 @@ export function ScholarshipsListPage({ searchParams }: { searchParams: ListSearc
       ) : null}
 
       {!isPending && !isError && items.length === 0 ? (
-        <ScholarshipsEmptyState hasFilters={filtersActive} onReset={handleResetFilters} />
+        <ScholarshipsEmptyState
+          hasFilters={filtersActive}
+          onReset={handleResetFilters}
+        />
       ) : null}
 
       {!isPending && !(isError && items.length === 0) && items.length > 0 ? (
         <>
           {/* Desktop 6-Column Table */}
-          <div className="hidden rounded-2xl border border-[var(--line)] bg-white shadow-[var(--shadow-card)] md:block">
+          <div className="hidden overflow-x-auto rounded-2xl border border-[var(--line)] bg-white shadow-[var(--shadow-card)] md:block">
             <table className="w-full border-collapse text-right">
               <thead className="border-b border-[var(--line)] bg-[var(--surface-subtle)] text-[13px] font-semibold text-[var(--muted)]">
                 <tr>
@@ -778,24 +807,37 @@ export function ScholarshipsListPage({ searchParams }: { searchParams: ListSearc
                     onSort={() => applyPatch({ sort: "deadline" })}
                     className="hidden px-3.5 py-3.5 lg:table-cell xl:px-4"
                   />
-                  <th scope="col" className="hidden px-3.5 py-3.5 whitespace-nowrap xl:table-cell xl:px-4">
+                  <th
+                    scope="col"
+                    className="admin-table-wide hidden px-3.5 py-3.5 whitespace-nowrap xl:table-cell xl:px-4"
+                  >
                     حالة التقديم
                   </th>
-                  <th scope="col" className="px-3.5 py-3.5 whitespace-nowrap xl:px-4">
+                  <th
+                    scope="col"
+                    className="px-3.5 py-3.5 whitespace-nowrap xl:px-4"
+                  >
                     حالة النشر
                   </th>
-                  <th scope="col" className="px-3.5 py-3.5 whitespace-nowrap xl:px-4">
+                  <th
+                    scope="col"
+                    className="hidden px-3.5 py-3.5 whitespace-nowrap lg:table-cell xl:px-4"
+                  >
                     آخر تحديث
                   </th>
-                  <th scope="col" className="rounded-tl-2xl px-4 py-3.5 text-left whitespace-nowrap xl:px-5">
+                  <th
+                    scope="col"
+                    className="w-px rounded-tl-2xl px-4 py-3.5 text-right whitespace-nowrap xl:px-5"
+                  >
                     الإجراءات
                   </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--line)] text-[15px]">
-                {desktopItems.map((scholarship, index) => {
+                {desktopItems.map((scholarship) => {
                   const effectiveAppStatus =
-                    scholarship.effectiveApplicationStatus ?? scholarship.applicationStatus;
+                    scholarship.effectiveApplicationStatus ??
+                    scholarship.applicationStatus;
                   const contextParts = [
                     scholarship.country?.nameAr,
                     scholarship.university?.nameAr,
@@ -806,8 +848,16 @@ export function ScholarshipsListPage({ searchParams }: { searchParams: ListSearc
                       key={scholarship.id}
                       tabIndex={0}
                       aria-label={`فتح ${scholarship.titleAr}`}
-                      onClick={(event) => activateRecordNavigation(event, () => router.push(`/admin/scholarships/${scholarship.id}`))}
-                      onKeyDown={(event) => activateRecordNavigation(event, () => router.push(`/admin/scholarships/${scholarship.id}`))}
+                      onClick={(event) =>
+                        activateRecordNavigation(event, () =>
+                          router.push(`/admin/scholarships/${scholarship.id}`),
+                        )
+                      }
+                      onKeyDown={(event) =>
+                        activateRecordNavigation(event, () =>
+                          router.push(`/admin/scholarships/${scholarship.id}`),
+                        )
+                      }
                       className="cursor-pointer transition-colors hover:bg-[var(--surface-subtle)]/80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--gold)]"
                     >
                       <td className="max-w-[300px] px-4 py-3.5 align-middle xl:max-w-sm xl:px-5">
@@ -830,10 +880,12 @@ export function ScholarshipsListPage({ searchParams }: { searchParams: ListSearc
                       </td>
 
                       <td className="hidden px-3.5 py-3.5 align-middle lg:table-cell xl:px-4">
-                        <ScholarshipDeadlineCell verifiedDeadline={scholarship.verifiedDeadline} />
+                        <ScholarshipDeadlineCell
+                          verifiedDeadline={scholarship.verifiedDeadline}
+                        />
                       </td>
 
-                      <td className="px-3.5 py-3.5 align-middle whitespace-nowrap xl:px-4">
+                      <td className="admin-table-wide hidden px-3.5 py-3.5 align-middle whitespace-nowrap xl:table-cell xl:px-4">
                         <ApplicationStatusBadge status={effectiveAppStatus} />
                       </td>
 
@@ -841,16 +893,17 @@ export function ScholarshipsListPage({ searchParams }: { searchParams: ListSearc
                         <PublicationStatusBadge status={scholarship.status} />
                       </td>
 
-                      <td className="hidden px-3.5 py-3.5 align-middle text-[14px] text-[var(--muted)] tabular-nums whitespace-nowrap xl:table-cell xl:px-4">
+                      <td className="hidden px-3.5 py-3.5 align-middle text-[14px] text-[var(--muted)] tabular-nums whitespace-nowrap lg:table-cell xl:px-4">
                         {formatScholarshipUpdatedAt(scholarship.updatedAt)}
                       </td>
 
-                      <td className="px-4 py-3.5 text-left align-middle whitespace-nowrap xl:px-5">
+                      <td className="w-px px-4 py-3.5 text-right align-middle whitespace-nowrap xl:px-5">
                         <ScholarshipRowActions
                           scholarship={scholarship}
-                          preferDropUp={desktopItems.length > 2 && index >= desktopItems.length - 2}
                           isUpdating={updatingId === scholarship.id}
-                          onToggleFeatured={(target) => void handleToggleFeatured(target)}
+                          onToggleFeatured={(target) =>
+                            void handleToggleFeatured(target)
+                          }
                           canHardDelete={canHardDelete}
                           onDelete={setScholarshipToDelete}
                         />
@@ -863,10 +916,11 @@ export function ScholarshipsListPage({ searchParams }: { searchParams: ListSearc
           </div>
 
           {/* Mobile & Tablet Compact Cards (< 1024px) */}
-          <div className="grid gap-3 sm:grid-cols-2 md:hidden">
-            {mobileItems.map((scholarship, index) => {
+          <div className="grid min-w-0 gap-3 sm:grid-cols-2 md:hidden">
+            {mobileItems.map((scholarship) => {
               const effectiveAppStatus =
-                scholarship.effectiveApplicationStatus ?? scholarship.applicationStatus;
+                scholarship.effectiveApplicationStatus ??
+                scholarship.applicationStatus;
               const contextParts = [
                 scholarship.country?.nameAr,
                 scholarship.university?.nameAr,
@@ -877,9 +931,17 @@ export function ScholarshipsListPage({ searchParams }: { searchParams: ListSearc
                   key={scholarship.id}
                   tabIndex={0}
                   aria-label={`فتح ${scholarship.titleAr}`}
-                  onClick={(event) => activateRecordNavigation(event, () => router.push(`/admin/scholarships/${scholarship.id}`))}
-                  onKeyDown={(event) => activateRecordNavigation(event, () => router.push(`/admin/scholarships/${scholarship.id}`))}
-                  className="flex cursor-pointer flex-col justify-between gap-3 rounded-2xl border border-[var(--line)] bg-white p-4 shadow-[var(--shadow-card)] transition-colors hover:border-[var(--gold)]/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--gold)]"
+                  onClick={(event) =>
+                    activateRecordNavigation(event, () =>
+                      router.push(`/admin/scholarships/${scholarship.id}`),
+                    )
+                  }
+                  onKeyDown={(event) =>
+                    activateRecordNavigation(event, () =>
+                      router.push(`/admin/scholarships/${scholarship.id}`),
+                    )
+                  }
+                  className="flex min-w-0 cursor-pointer flex-col justify-between gap-3 rounded-2xl border border-[var(--line)] bg-white p-4 shadow-[var(--shadow-card)] transition-colors hover:border-[var(--gold)]/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--gold)]"
                 >
                   <div className="space-y-2.5">
                     <div className="flex items-start justify-between gap-2.5">
@@ -890,11 +952,11 @@ export function ScholarshipsListPage({ searchParams }: { searchParams: ListSearc
                         >
                           {scholarship.titleAr}
                         </Link>
-                        {contextParts.length > 0 ? (
+                        {/* {contextParts.length > 0 ? (
                           <p className="truncate text-[13px] text-[var(--muted)]">
                             {contextParts.join(" · ")}
                           </p>
-                        ) : null}
+                        ) : null} */}
                       </div>
                       <PublicationStatusBadge status={scholarship.status} />
                     </div>
@@ -904,19 +966,22 @@ export function ScholarshipsListPage({ searchParams }: { searchParams: ListSearc
                         <ApplicationStatusBadge status={effectiveAppStatus} />
                       </div>
 
-                      <ScholarshipDeadlineCell verifiedDeadline={scholarship.verifiedDeadline} />
+                      <ScholarshipDeadlineCell
+                        verifiedDeadline={scholarship.verifiedDeadline}
+                      />
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between gap-3 border-t border-[var(--line)] pt-3">
+                  <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-t border-[var(--line)] pt-3">
                     <span className="text-[13px] text-[var(--muted)] tabular-nums">
                       تحديث: {formatScholarshipUpdatedAt(scholarship.updatedAt)}
                     </span>
                     <ScholarshipRowActions
                       scholarship={scholarship}
-                      preferDropUp={mobileItems.length > 2 && index >= mobileItems.length - 2}
                       isUpdating={updatingId === scholarship.id}
-                      onToggleFeatured={(target) => void handleToggleFeatured(target)}
+                      onToggleFeatured={(target) =>
+                        void handleToggleFeatured(target)
+                      }
                       canHardDelete={canHardDelete}
                       onDelete={setScholarshipToDelete}
                     />
@@ -934,24 +999,58 @@ export function ScholarshipsListPage({ searchParams }: { searchParams: ListSearc
               total={pagination.total}
               itemLabel="منحة"
               isFetching={list.isFetching}
-              onPageChange={(page) => applyPatch({ page }, { resetPage: false })}
+              onPageChange={(page) =>
+                applyPatch({ page }, { resetPage: false })
+              }
             />
           ) : null}
           {desktop === false ? (
             <div className="space-y-3 md:hidden">
               <div ref={sentinelRef} aria-hidden="true" />
-              {mobileList.isFetchingNextPage ? <ScholarshipsTableSkeleton /> : null}
+              {mobileList.isFetchingNextPage ? (
+                <ScholarshipsTableSkeleton />
+              ) : null}
               {mobileList.isError ? (
-                <ErrorState action={<button type="button" onClick={() => void mobileList.refetch()} className="inline-flex h-10 items-center rounded-xl bg-[var(--navy)] px-4 text-sm font-semibold text-white">إعادة المحاولة</button>} />
+                <ErrorState
+                  action={
+                    <button
+                      type="button"
+                      onClick={() => void mobileList.refetch()}
+                      className="inline-flex h-10 items-center rounded-xl bg-[var(--navy)] px-4 text-sm font-semibold text-white"
+                    >
+                      إعادة المحاولة
+                    </button>
+                  }
+                />
               ) : mobileList.hasNextPage ? (
-                <button type="button" onClick={() => void mobileList.fetchNextPage()} disabled={mobileList.isFetchingNextPage} className="mx-auto flex h-10 items-center rounded-xl border border-[var(--line)] bg-white px-4 text-sm font-semibold text-[var(--navy)] disabled:opacity-50">تحميل المزيد</button>
-              ) : <p className="py-1 text-center text-xs text-[var(--muted)]">تم عرض كل المنح.</p>}
+                <button
+                  type="button"
+                  onClick={() => void mobileList.fetchNextPage()}
+                  disabled={mobileList.isFetchingNextPage}
+                  className="mx-auto flex h-10 items-center rounded-xl border border-[var(--line)] bg-white px-4 text-sm font-semibold text-[var(--navy)] disabled:opacity-50"
+                >
+                  تحميل المزيد
+                </button>
+              ) : (
+                <p className="py-1 text-center text-xs text-[var(--muted)]">
+                  تم عرض كل المنح.
+                </p>
+              )}
             </div>
           ) : null}
         </>
       ) : null}
-      {scholarshipToDelete ? <ContentHardDeleteDialog resource="scholarships" record={{ id: scholarshipToDelete.id, nameAr: scholarshipToDelete.titleAr }} onClose={() => setScholarshipToDelete(null)} onDeleted={() => setScholarshipToDelete(null)} /> : null}
+      {scholarshipToDelete ? (
+        <ContentHardDeleteDialog
+          resource="scholarships"
+          record={{
+            id: scholarshipToDelete.id,
+            nameAr: scholarshipToDelete.titleAr,
+          }}
+          onClose={() => setScholarshipToDelete(null)}
+          onDeleted={() => setScholarshipToDelete(null)}
+        />
+      ) : null}
     </section>
   );
 }
-

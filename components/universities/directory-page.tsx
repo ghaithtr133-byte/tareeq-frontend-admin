@@ -19,7 +19,7 @@ import {
 } from "@/components/dashboard/states";
 import { DebouncedSearchBar } from "@/components/ui/debounced-search-bar";
 import { SearchableSelect } from "@/components/ui/searchable-select";
-import { PlusIcon, RotateCcwIcon } from "@/components/ui/admin-icons";
+import { ChevronDownIcon, PlusIcon, RotateCcwIcon } from "@/components/ui/admin-icons";
 import {
   buttonClass,
   inputClass,
@@ -99,7 +99,7 @@ export function DirectoryPage<K extends DirectoryKind>({ kind }: { kind: K }) {
         </button>
       </header>
 
-      {/* Independent Debounced Search Bar */}
+      <div className="flex flex-col gap-3 xl:flex-row xl:items-end">
       <DebouncedSearchBar
         value={params.search}
         onDebouncedChange={(search) =>
@@ -109,12 +109,13 @@ export function DirectoryPage<K extends DirectoryKind>({ kind }: { kind: K }) {
         placeholder={kind === "cities" ? "ابحث باسم المدينة..." : "ابحث باسم التخصص..."}
         ariaLabel={`بحث ${title}`}
         isFetching={list.isFetching}
+        className="xl:w-80 xl:max-w-xs xl:shrink-0"
       />
 
-      {/* Auto-apply Filters */}
-      <div className={`${panelClass} grid gap-3 sm:grid-cols-2 lg:grid-cols-3`}>
+      <div className="flex flex-1 flex-wrap items-end gap-3">
         {kind === "cities" ? (
           <SearchableSelect
+            className="w-full sm:w-48"
             label="الدولة"
             value={params.countryId}
             onChange={(countryId) =>
@@ -129,32 +130,35 @@ export function DirectoryPage<K extends DirectoryKind>({ kind }: { kind: K }) {
           />
         ) : null}
 
-        <div className="min-w-0">
+        <div className="w-full min-w-0 sm:w-48">
           <label
             htmlFor={`limit-${kind}`}
             className="mb-1.5 block text-xs font-semibold text-[var(--navy)]"
           >
             عدد النتائج
           </label>
-          <select
-            id={`limit-${kind}`}
-            aria-label="عدد السجلات"
-            value={params.limit}
-            onChange={(event) =>
-              setParams((old) => ({
-                ...old,
-                page: 1,
-                limit: Number(event.target.value),
-              }))
-            }
-            className="h-10 w-full rounded-lg border border-[var(--line)] bg-white px-3 text-sm text-[var(--navy)] tabular-nums"
-          >
-            {[12, 24, 50].map((value) => (
-              <option key={value} value={value}>
-                {value} سجل
-              </option>
-            ))}
-          </select>
+          <div className="relative">
+            <select
+              id={`limit-${kind}`}
+              aria-label="عدد السجلات"
+              value={params.limit}
+              onChange={(event) =>
+                setParams((old) => ({
+                  ...old,
+                  page: 1,
+                  limit: Number(event.target.value),
+                }))
+              }
+              className="h-10 w-full appearance-none rounded-lg border border-[var(--line)] bg-white px-3 pl-9 text-sm text-[var(--navy)] tabular-nums"
+            >
+              {[12, 24, 50].map((value) => (
+                <option key={value} value={value}>
+                  {value} سجل
+                </option>
+              ))}
+            </select>
+            <ChevronDownIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--muted)]" />
+          </div>
         </div>
 
         {(params.search || params.countryId) ? (
@@ -171,6 +175,7 @@ export function DirectoryPage<K extends DirectoryKind>({ kind }: { kind: K }) {
             </button>
           </div>
         ) : null}
+      </div>
       </div>
 
       {adding ? (

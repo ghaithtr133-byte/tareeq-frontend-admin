@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { normalizeApiError } from "@/lib/api-client/error";
 import { useFaqList } from "@/hook/queries/use-faq-queries";
 import { useFaqDelete, useFaqMutation } from "@/hook/mutations/use-faq-mutation";
@@ -53,6 +53,8 @@ export function FaqPage({ initialGroup }: { initialGroup?: FaqGroup } = {}) {
   const [editor, setEditor] = useState<Faq | "new">();
   const [ordering, setOrdering] = useState(false);
   const [message, setMessage] = useState("");
+  const editorAnchorRef = useRef<HTMLDivElement>(null);
+  const shouldScrollToEditorRef = useRef(false);
   const actions = useFaqMutation(group);
   const remove = useFaqDelete();
   const createGroup: FaqGroup = initialGroup && initialGroup.scope !== "SERVICE" ? initialGroup : { scope: "GLOBAL" };
@@ -69,6 +71,23 @@ export function FaqPage({ initialGroup }: { initialGroup?: FaqGroup } = {}) {
   const list = useFaqList({ ...group, page, limit, status });
   const locked = Boolean(editor) || ordering;
   const hasActiveFilters = Boolean(status) || group.scope !== "GLOBAL";
+
+  useEffect(() => {
+    if (!editor || !shouldScrollToEditorRef.current) return;
+    shouldScrollToEditorRef.current = false;
+
+    const frame = window.requestAnimationFrame(() => {
+      const editorElement = editorAnchorRef.current;
+      if (!editorElement) return;
+
+      const navbarHeight = document.querySelector("header")?.getBoundingClientRect().height ?? 64;
+      const top = window.scrollY + editorElement.getBoundingClientRect().top - navbarHeight - 16;
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      window.scrollTo({ top: Math.max(0, top), behavior: reduceMotion ? "auto" : "smooth" });
+    });
+
+    return () => window.cancelAnimationFrame(frame);
+  }, [editor]);
 
   if (access.mockEnabled) {
     return (
@@ -146,8 +165,8 @@ export function FaqPage({ initialGroup }: { initialGroup?: FaqGroup } = {}) {
           ) : null}
         </div>
 
-        <div className="grid min-w-0 gap-4 md:grid-cols-2 lg:grid-cols-4">
-          <label className="grid gap-1.5 text-xs font-semibold text-[var(--navy)]">
+        <div className="flex min-w-0 flex-wrap items-start gap-3">
+          <label className="grid w-full gap-1.5 text-xs font-semibold text-[var(--navy)] sm:w-48">
             <span>السياق (النطاق)</span>
             <div className="relative">
               <select
@@ -171,21 +190,25 @@ export function FaqPage({ initialGroup }: { initialGroup?: FaqGroup } = {}) {
             </div>
           </label>
 
-          <FaqParentSelector
-            key={group.scope}
-            scope={group.scope}
-            value={group.parentId ?? ""}
-            selectedLabel={resolvedParentLabel}
-            disabled={locked}
-            onChange={(parentId, resolvedLabel) => {
-              setGroup((old) => ({ ...old, parentId: parentId || undefined }));
-              setParentLabel(resolvedLabel);
-              setPage(1);
-              setMessage("");
-            }}
-          />
+          {group.scope !== "GLOBAL" ? (
+            <div className="w-full sm:w-48">
+              <FaqParentSelector
+                key={group.scope}
+                scope={group.scope}
+                value={group.parentId ?? ""}
+                selectedLabel={resolvedParentLabel}
+                disabled={locked}
+                onChange={(parentId, resolvedLabel) => {
+                  setGroup((old) => ({ ...old, parentId: parentId || undefined }));
+                  setParentLabel(resolvedLabel);
+                  setPage(1);
+                  setMessage("");
+                }}
+              />
+            </div>
+          ) : null}
 
-          <label className="grid gap-1.5 text-xs font-semibold text-[var(--navy)]">
+          <label className="grid w-full gap-1.5 text-xs font-semibold text-[var(--navy)] sm:w-48">
             <span>حالة النشر</span>
             <div className="relative">
               <select
@@ -242,23 +265,25 @@ export function FaqPage({ initialGroup }: { initialGroup?: FaqGroup } = {}) {
       ) : null}
 
       {editor ? (
-        <FaqEditor
-          key={editor === "new" ? `new-${createGroup.scope}-${createGroup.parentId ?? "global"}` : editor.id}
-          group={editor === "new" ? createGroup : { scope: editor.scope, parentId: editor.parentId ?? undefined }}
-          parentLabel={editor === "new" ? undefined : resolvedParentLabel}
-          record={editor === "new" ? undefined : editor}
-          close={(savedGroup, savedLabel) => {
-            setEditor(undefined);
-            if (savedGroup) {
-              setGroup(savedGroup);
-              if (savedLabel !== undefined) setParentLabel(savedLabel);
-              setPage(1);
-              setMessage("تم حفظ السؤال بنجاح.");
-            } else {
-              setMessage("");
-            }
-          }}
-        />
+        <div ref={editorAnchorRef}>
+          <FaqEditor
+            key={editor === "new" ? `new-${createGroup.scope}-${createGroup.parentId ?? "global"}` : editor.id}
+            group={editor === "new" ? createGroup : { scope: editor.scope, parentId: editor.parentId ?? undefined }}
+            parentLabel={editor === "new" ? undefined : resolvedParentLabel}
+            record={editor === "new" ? undefined : editor}
+            close={(savedGroup, savedLabel) => {
+              setEditor(undefined);
+              if (savedGroup) {
+                setGroup(savedGroup);
+                if (savedLabel !== undefined) setParentLabel(savedLabel);
+                setPage(1);
+                setMessage("تم حفظ السؤال بنجاح.");
+              } else {
+                setMessage("");
+              }
+            }}
+          />
+        </div>
       ) : null}
 
       {ordering ? (
@@ -320,19 +345,20 @@ export function FaqPage({ initialGroup }: { initialGroup?: FaqGroup } = {}) {
                 <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  className={buttonClass}
+                  className={`${buttonClass} enabled:cursor-pointer`}
                   disabled={locked}
                   onClick={() => {
                     setMessage("");
+                    shouldScrollToEditorRef.current = true;
                     setEditor(faq);
                   }}
                 >
                   <PencilIcon className="size-3.5" />
                   <span>تعديل</span>
                 </button>
-                {faq.status === "DRAFT" ? <button type="button" className={buttonClass} disabled={locked || actions.isPending} onClick={() => void actions.mutateAsync({ id: faq.id, update: { status: "PUBLISHED" } }).then(() => setMessage("تم نشر السؤال."), () => setMessage("تعذّر تغيير حالة السؤال."))}>نشر</button> : null}
+                {faq.status === "DRAFT" ? <button type="button" className={`${buttonClass} enabled:cursor-pointer`} disabled={locked || actions.isPending} onClick={() => void actions.mutateAsync({ id: faq.id, update: { status: "PUBLISHED" } }).then(() => setMessage("تم نشر السؤال."), () => setMessage("تعذّر تغيير حالة السؤال."))}>نشر</button> : null}
                 {faq.status === "PUBLISHED" ? <><button type="button" className={buttonClass} disabled={locked || actions.isPending} onClick={() => void actions.mutateAsync({ id: faq.id, update: { status: "DRAFT" } }).then(() => setMessage("تمت إعادة السؤال إلى المسودة."), () => setMessage("تعذّر تغيير حالة السؤال."))}>إرجاع لمسودة</button><button type="button" className={buttonClass} disabled={locked || actions.isPending} onClick={() => void actions.mutateAsync({ id: faq.id, update: { status: "ARCHIVED" } }).then(() => setMessage("تمت أرشفة السؤال."), () => setMessage("تعذّر أرشفة السؤال."))}>أرشفة</button></> : null}
-                <button type="button" title={faq.status === "PUBLISHED" ? "أرشف السؤال قبل حذفه." : undefined} className="inline-flex min-h-10 items-center justify-center gap-1 rounded-lg border border-red-200 px-3 text-xs font-semibold text-red-700 disabled:opacity-45" disabled={locked || remove.isPending || faq.status === "PUBLISHED"} onClick={() => { if (window.confirm(`سيُحذف السؤال «${faq.questionAr}» نهائياً. هل تريد المتابعة؟`)) void remove.mutateAsync(faq.id).then(() => setMessage("تم حذف السؤال."), () => setMessage("تعذّر حذف السؤال. لا يمكن حذف السؤال المنشور قبل أرشفته.")); }}><TrashIcon className="size-3.5" />حذف</button>
+                <button type="button" title={faq.status === "PUBLISHED" ? "أرشف السؤال قبل حذفه." : undefined} className="inline-flex min-h-10 items-center justify-center gap-1 rounded-lg border border-red-200 px-3 text-xs font-semibold text-red-700 enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-45" disabled={locked || remove.isPending || faq.status === "PUBLISHED"} onClick={() => { if (window.confirm(`سيُحذف السؤال «${faq.questionAr}» نهائياً. هل تريد المتابعة؟`)) void remove.mutateAsync(faq.id).then(() => setMessage("تم حذف السؤال."), () => setMessage("تعذّر حذف السؤال. لا يمكن حذف السؤال المنشور قبل أرشفته.")); }}><TrashIcon className="size-3.5" />حذف</button>
                 </div>
               </div>
             </article>

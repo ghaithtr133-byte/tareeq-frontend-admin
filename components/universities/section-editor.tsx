@@ -92,11 +92,8 @@ function ProgramSelector({
       emptyMessage="لا توجد برامج مطابقة في هذه الجامعة."
       dropdownFooter={
         pagination && pagination.totalPages > 1 ? (
-          <div className="flex items-center justify-between text-[var(--muted)]">
-            <span className="tabular-nums">
-              صفحة {pagination.page} من {pagination.totalPages}
-            </span>
-            <div className="flex gap-1.5">
+          <div className="flex justify-center">
+            <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 disabled={pagination.page <= 1}
@@ -105,6 +102,9 @@ function ProgramSelector({
               >
                 السابق
               </button>
+              <span aria-current="page" className="inline-flex min-w-7 justify-center rounded border border-[var(--navy)] bg-[var(--navy)] px-2 py-0.5 font-bold text-white tabular-nums">
+                {pagination.page}
+              </span>
               <button
                 type="button"
                 disabled={pagination.page >= pagination.totalPages}

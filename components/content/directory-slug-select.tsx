@@ -12,6 +12,7 @@ interface DirectorySlugSelectProps {
   onChange: (slug: string) => void;
   countryId?: string;
   placeholder?: string;
+  className?: string;
 }
 
 /**
@@ -24,6 +25,7 @@ export function DirectorySlugSelect({
   onChange,
   countryId,
   placeholder = "الكل",
+  className,
 }: DirectorySlugSelectProps) {
   const access = useAdminAccess();
   const selector = useDirectorySelector(
@@ -43,6 +45,7 @@ export function DirectorySlugSelect({
   return (
     <SearchableSelect
       label={label}
+      className={className}
       value={value}
       onChange={onChange}
       options={options}

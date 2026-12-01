@@ -38,11 +38,12 @@ type NumberedPaginationProps = {
 export function NumberedPagination({
   page,
   totalPages,
-  total,
   itemLabel,
   isFetching = false,
   onPageChange,
 }: NumberedPaginationProps) {
+  if (totalPages <= 1) return null;
+
   const safeTotalPages = Math.max(1, totalPages);
   const safePage = Math.min(Math.max(1, page), safeTotalPages);
   const items = getNumberedPaginationItems(safePage, safeTotalPages);
@@ -50,14 +51,8 @@ export function NumberedPagination({
   return (
     <nav
       aria-label={`صفحات ${itemLabel}`}
-      className="flex flex-col gap-3 rounded-2xl border border-[var(--line)] bg-white px-3.5 py-3 shadow-[var(--shadow-card)] sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-4"
+      className="flex justify-center"
     >
-      <p className="text-xs font-medium text-[var(--muted)] tabular-nums sm:text-sm">
-        صفحة <strong className="text-[var(--navy)]">{safePage}</strong> من{" "}
-        <strong className="text-[var(--navy)]">{safeTotalPages}</strong>{" "}
-        <span aria-hidden="true">·</span> إجمالي <strong className="text-[var(--navy)]">{total}</strong> {itemLabel}
-      </p>
-
       <div className="flex max-w-full items-center gap-1 overflow-x-auto pb-0.5 [scrollbar-width:thin]" aria-busy={isFetching}>
         <button
           type="button"

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getApiFieldErrors } from "@/lib/api-client/error";
 import {
   isSubmissionId,
@@ -28,6 +28,7 @@ import {
 import { useAdminAccess } from "@/providers/admin-access-provider";
 import {
   CalendarIcon,
+  CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   MailIcon,
@@ -101,13 +102,20 @@ function ApplicationRelation({
   return <DetailItem label={label} value={value} />;
 }
 
-function EmailDetail({ email, subject }: { email: string; subject?: string }) {
+function EmailDetail({ email, resource }: { email: string; resource: SubmissionResource }) {
   const [copied, setCopied] = useState(false);
+  const copiedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (copiedTimeoutRef.current) clearTimeout(copiedTimeoutRef.current);
+  }, []);
 
   async function copyEmail() {
     try {
       await navigator.clipboard.writeText(email);
       setCopied(true);
+      if (copiedTimeoutRef.current) clearTimeout(copiedTimeoutRef.current);
+      copiedTimeoutRef.current = setTimeout(() => setCopied(false), 2500);
     } catch {
       setCopied(false);
     }
@@ -125,13 +133,13 @@ function EmailDetail({ email, subject }: { email: string; subject?: string }) {
         </a>
         <div className="flex flex-wrap gap-2">
           <a
-            href={`mailto:${email}${subject ? `?subject=${encodeURIComponent(subject)}` : ""}`}
+            href={`mailto:${email}`}
             className={submissionSecondaryButtonClass}
           >
-            مراسلة بالبريد الإلكتروني
+            {resource === "applications" ? "مراسلة المتقدم" : "مراسلة صاحب الاستفسار"}
           </a>
-          <button type="button" onClick={() => void copyEmail()} className={submissionSecondaryButtonClass}>
-            {copied ? "تم النسخ" : "نسخ البريد"}
+          <button type="button" onClick={() => void copyEmail()} className={`${submissionSecondaryButtonClass} min-w-[6.5rem] cursor-pointer`}>
+            {copied ? <><CheckIcon className="size-3.5 shrink-0" /><span>تم النسخ</span></> : "نسخ البريد"}
           </button>
         </div>
       </dd>
@@ -259,11 +267,6 @@ function WorkflowEditor({
       <div className="flex items-start justify-between gap-3 border-b border-[var(--line)] pb-3">
         <div>
           <h3 className="text-base font-bold text-[var(--navy)]">إدارة الحالة والملاحظة الداخلية</h3>
-          <p className="mt-0.5 text-xs text-[var(--muted)]">
-            {resource === "inquiries"
-              ? "ملاحظة خاصة بفريق الإدارة، ولا تظهر للمستفسر."
-              : "الملاحظة الداخلية خاصة بفريق الإدارة فقط ولا تُرسل لصاحب الطلب."}
-          </p>
         </div>
         <SubmissionStatusBadge status={baseline.status} />
       </div>
@@ -330,11 +333,11 @@ function WorkflowEditor({
                 changed();
                 setNote(null);
               }}
-              className={submissionSecondaryButtonClass}
+              className={`${submissionSecondaryButtonClass} enabled:cursor-pointer`}
               disabled={note === null}
             >
               <TrashIcon className="size-3.5" />
-              <span>{resource === "inquiries" ? "مسح الملاحظة" : "مسح الملاحظة (null)"}</span>
+              <span>مسح الملاحظة</span>
             </button>
 
             {pendingClear ? (
@@ -405,8 +408,7 @@ export function SubmissionDetailPage({
 
   return (
     <section className="min-w-0 space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="space-y-1">
+      <div className="space-y-1">
           <Link
             href={listHref}
             onClick={confirmLeave}
@@ -421,13 +423,6 @@ export function SubmissionDetailPage({
             </h2>
             {record ? <SubmissionStatusBadge status={record.status} /> : null}
           </div>
-        </div>
-
-        {validId ? (
-          <span className="font-mono text-xs text-[var(--muted)] [overflow-wrap:anywhere]" dir="ltr">
-            #{id}
-          </span>
-        ) : null}
       </div>
 
       {!validId ? (
@@ -459,7 +454,7 @@ export function SubmissionDetailPage({
 
               <dl className="grid min-w-0 gap-5 sm:grid-cols-2">
                 <DetailItem label="الاسم الكامل" value={record.fullName} />
-                <EmailDetail email={record.email} subject={"subject" in record ? record.subject : undefined} />
+                <EmailDetail email={record.email} resource={resource} />
                 <PhoneDetail phone={record.phone} enableContactActions={resource === "inquiries"} />
                 <DetailItem
                   label="تاريخ الإرسال"

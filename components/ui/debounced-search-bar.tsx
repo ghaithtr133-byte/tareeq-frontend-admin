@@ -14,6 +14,7 @@ interface DebouncedSearchBarProps {
   unsupportedNote?: string;
   isFetching?: boolean;
   resetTrigger?: number;
+  className?: string;
 }
 
 export function DebouncedSearchBar({
@@ -26,6 +27,7 @@ export function DebouncedSearchBar({
   unsupportedNote,
   isFetching = false,
   resetTrigger = 0,
+  className,
 }: DebouncedSearchBarProps) {
   const [draft, setDraft] = useState(value);
   const [prevValue, setPrevValue] = useState(value);
@@ -75,7 +77,7 @@ export function DebouncedSearchBar({
   }
 
   return (
-    <div className="space-y-1.5">
+    <div className={`w-full space-y-1.5 ${className ?? "sm:w-80 sm:max-w-xs"}`}>
       <div className="relative flex items-center">
         <SearchIcon className="pointer-events-none absolute right-3.5 size-[18px] text-[var(--muted)]" />
         <input
