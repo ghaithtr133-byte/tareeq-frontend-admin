@@ -7,7 +7,7 @@ import {
   type ContentHardDeleteConflict,
   type HardDeletableContentResource,
 } from "@/lib/api-client/content";
-import { normalizeApiError } from "@/lib/api-client/error";
+import { arabicApiErrorMessage, normalizeApiError } from "@/lib/api-client/error";
 import { StaleContentSessionError } from "@/lib/content-session";
 import { useContentHardDeleteMutation } from "@/hook/mutations/use-content-hard-delete-mutation";
 import { useAdminAccess } from "@/providers/admin-access-provider";
@@ -43,12 +43,13 @@ function recordLabel(resourceType: string) {
 function errorMessage(error: unknown, resource: HardDeletableContentResource, confirming: boolean) {
   const normalized = normalizeApiError(error);
   const label = labels[resource];
-  if (normalized.kind === "network") return "تعذّر الاتصال بالخادم. لم يُحذف العنصر.";
   if (normalized.status === 401) return "انتهت الجلسة. سجّل الدخول مجددًا قبل إعادة المحاولة.";
   if (normalized.status === 403) return confirming ? "تأكيد الحذف النهائي محصور بمدير أعلى." : `لا تملك صلاحية حذف ${label}.`;
   if (normalized.status === 404) return `لم تعد ${label} موجودة. حدّث القائمة.`;
   if (normalized.status === 409) return "تعذّر إتمام الحذف بسبب تبعيات العنصر أو تغيّرها.";
-  return `تعذّر حذف ${label}. لم تتغير القائمة.`;
+  return arabicApiErrorMessage(error, {
+    fallbackMessage: `تعذّر حذف ${label}. لم تتغير القائمة.`,
+  }) ?? `تعذّر حذف ${label}. لم تتغير القائمة.`;
 }
 
 function ImpactDetails({ conflict }: { conflict: ContentHardDeleteConflict }) {

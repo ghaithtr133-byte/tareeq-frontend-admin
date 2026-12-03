@@ -3,9 +3,10 @@
 import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
-import { getApiFieldErrors, normalizeApiError } from "@/lib/api-client/error";
+import { arabicApiErrorMessage, getArabicApiFieldErrors, normalizeApiError } from "@/lib/api-client/error";
 import { useFaqMutation } from "@/hook/mutations/use-faq-mutation";
 import { faqFormPayload, faqFormValues, type FaqFormValues } from "@/lib/faq-form";
+import { focusFirstInvalidField } from "@/lib/form-error-navigation";
 import {
   faqGroupSchema,
   faqScopeLabels,
@@ -100,28 +101,27 @@ export function FaqEditor({
                 });
               }
             }
-            setMessage(
-              "راجع الحقول؛ السؤال 2–500 حرف، والإجابة 2–10000 حرف. الحفظ يتطلب تغييرًا.",
-            );
+            focusFirstInvalidField(["faq-questionAr", "faq-answerAr", "faq-questionEn", "faq-answerEn", "faq-status"]);
           } else {
-            for (const [field, errors] of Object.entries(getApiFieldErrors(error))) {
+            let hasFieldErrors = false;
+            for (const [field, errors] of Object.entries(getArabicApiFieldErrors(error))) {
               if (["questionAr", "answerAr", "questionEn", "answerEn", "status"].includes(field)) {
                 form.setError(field as keyof FaqFormValues, { message: errors[0] });
+                hasFieldErrors = true;
               }
             }
+            if (hasFieldErrors) focusFirstInvalidField(["faq-questionAr", "faq-answerAr", "faq-questionEn", "faq-answerEn", "faq-status"]);
             const normalized = normalizeApiError(error);
-            if (normalized.kind !== "cancelled") {
-              setMessage(
-                normalized.status === 403
-                  ? "لا تملك صلاحية حفظ السؤال."
-                  : normalized.status === 409
-                    ? "حدث تعارض. احتُفظ بتعديلاتك؛ راجع السجل قبل المحاولة."
-                    : "تعذّر حفظ السؤال. لم تُفقد بيانات النموذج.",
-              );
+            if (normalized.kind !== "cancelled" && !hasFieldErrors) {
+              setMessage(arabicApiErrorMessage(error, {
+                notFoundMessage: "تعذّر العثور على السؤال المطلوب. حدّث القائمة قبل إعادة الحفظ.",
+                messages: { statuses: { 409: "حدث تعارض. احتُفظ بتعديلاتك؛ راجع السجل قبل المحاولة." } },
+                fallbackMessage: "تعذّر حفظ السؤال. لم تُفقد بيانات النموذج.",
+              }) ?? "تعذّر حفظ السؤال. لم تُفقد بيانات النموذج.");
             }
           }
         }
-      })}
+      }, () => focusFirstInvalidField(["faq-questionAr", "faq-answerAr", "faq-questionEn", "faq-answerEn", "faq-status"]))}
     >
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--line)] pb-3">
         <div>

@@ -6,7 +6,7 @@ import type {
   DirectoryInputs,
   DirectoryKind,
 } from "@/lib/api-client/university-management";
-import { getApiFieldErrors, normalizeApiError } from "@/lib/api-client/error";
+import { arabicApiErrorMessage, getArabicApiFieldErrors } from "@/lib/api-client/error";
 import { useDirectoryList } from "@/hook/queries/use-university-management";
 import { useDirectoryCreate } from "@/hook/mutations/use-university-management";
 import { useContentSelectors } from "@/hook/queries/use-content-queries";
@@ -212,17 +212,16 @@ export function DirectoryPage<K extends DirectoryKind>({ kind }: { kind: K }) {
               } else {
                 setErrors(
                   Object.fromEntries(
-                    Object.entries(getApiFieldErrors(error)).map(([key, messages]) => [
+                    Object.entries(getArabicApiFieldErrors(error)).map(([key, messages]) => [
                       key,
                       messages[0],
                     ]),
                   ),
                 );
-                setMessage(
-                  normalizeApiError(error).status === 409
-                    ? "المعرّف النصي مستخدم بالفعل. لم تُفقد البيانات."
-                    : "تعذّر الحفظ. راجع القيم والاتصال.",
-                );
+                setMessage(arabicApiErrorMessage(error, {
+                  notFoundMessage: "تعذّر العثور على السجل المطلوب. حدّث القائمة قبل إعادة الحفظ.",
+                  fallbackMessage: "تعذّر الحفظ. راجع القيم والاتصال.",
+                }) ?? "تعذّر الحفظ. راجع القيم والاتصال.");
               }
             }
           }}

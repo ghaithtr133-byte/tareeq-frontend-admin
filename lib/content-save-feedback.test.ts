@@ -23,9 +23,9 @@ test("TA-57: nested article block errors are attached to the unified editor", ()
 
 test("TA-57: documented save failures receive meaningful Arabic feedback", () => {
   const fieldError = responseError(400, "راجع محتوى المقال العربي", { "bodyAr.1.text": ["السطر الفارغ غير مقبول"] });
-  assert.equal(contentSaveErrorMessage(fieldError, { bodyAr: ["السطر الفارغ غير مقبول"] }), "راجع محتوى المقال العربي");
-  assert.match(contentSaveErrorMessage(responseError(403, "Forbidden"), {}), /صلاحية|التحقق الأمني/);
-  assert.match(contentSaveErrorMessage(responseError(400, "Invalid", { bodyAr: ["Invalid"] }), { bodyAr: ["Invalid"] }), /الحقول/);
+  assert.equal(contentSaveErrorMessage(fieldError, { bodyAr: ["السطر الفارغ غير مقبول"] }), undefined);
+  assert.match(contentSaveErrorMessage(responseError(403, "Forbidden"), {}) ?? "", /صلاحية/);
+  assert.equal(contentSaveErrorMessage(responseError(400, "Invalid", { bodyAr: ["Invalid"] }), { bodyAr: ["Invalid"] }), undefined);
 });
 
 test("TA-57: shared content forms render save errors directly below desktop and mobile save actions", () => {

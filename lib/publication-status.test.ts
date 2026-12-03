@@ -32,7 +32,7 @@ function scholarship(status: Scholarship["status"] = "PUBLISHED"): Scholarship {
   return {
     id, slug: "scholarship", featured: false, publishedAt: status === "PUBLISHED" ? timestamps.createdAt : null,
     seoTitleAr: "عنوان", seoDescriptionAr: "وصف", titleAr: "منحة الاختبار", titleEn: "Test Scholarship",
-    countryId: id, universityId: id, studyLevel: "MASTERS", fundingType: "FULL", requirementsAr: "متطلبات",
+    countryId: id, universityId: id, studyLevel: "MASTERS", fundingType: "FULL", summaryAr: "ملخص", requirementsAr: "متطلبات",
     requirementsEn: "Requirements", descriptionAr: "وصف", descriptionEn: "Description", verifiedDeadline: null,
     officialSourceUrl: null, applicationStatus: "OPEN", imageUrl: "https://example.invalid/scholarship-old.png",
     imageAltAr: "صورة قديمة", imageAltEn: "Old image", status, ...timestamps,

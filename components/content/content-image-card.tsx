@@ -4,7 +4,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { UseFormRegisterReturn } from "react-hook-form";
 
-import { normalizeApiError } from "@/lib/api-client/error";
+import { arabicApiErrorMessage, normalizeApiError } from "@/lib/api-client/error";
 import { validateImageFile, type MediaResource } from "@/lib/api-client/images";
 import { useImageUpload } from "@/hook/mutations/use-image-upload";
 import { useAdminAccess } from "@/providers/admin-access-provider";
@@ -166,17 +166,10 @@ export function ContentImageCard({
       if (normalized.status === 401) access.reportContentUnauthorized();
       if (normalized.kind !== "cancelled") {
         setStatusError(true);
-        setStatusMessage(
-          normalized.status === 413
-            ? "حجم الصورة أو طلب الرفع يتجاوز الحد المسموح (4 ميجابايت)."
-            : normalized.status === 415
-              ? "صيغة الصورة غير مدعومة. استخدم JPEG أو PNG أو WebP."
-              : normalized.status === 403
-                ? "لا تملك صلاحية رفع الصور."
-                : normalized.status === 502 || normalized.status === 503
-                  ? "خدمة رفع الصور غير متاحة مؤقتًا. بيانات النموذج محفوظة."
-                  : "تعذّر رفع الصورة. تحقق من الاتصال ثم أعد المحاولة.",
-        );
+        setStatusMessage(arabicApiErrorMessage(error, {
+          messages: { statuses: { 415: "صيغة الصورة غير مدعومة. استخدم JPEG أو PNG أو WebP." } },
+          fallbackMessage: "تعذّر رفع الصورة. تحقق من الاتصال ثم أعد المحاولة.",
+        }) ?? "تعذّر رفع الصورة. تحقق من الاتصال ثم أعد المحاولة.");
       }
     } finally {
       setUploading(false);
@@ -424,11 +417,12 @@ export function ContentImageCard({
                     maxLength={2048}
                     placeholder={manualUrlPlaceholder}
                     aria-invalid={Boolean(urlError)}
-                    className="mt-1.5 min-h-11 w-full rounded-xl border border-[var(--line)] bg-white px-3.5 py-2 text-left font-mono text-[15px] text-[var(--navy)] placeholder:text-[var(--muted)]/65 hover:border-[var(--line-strong)] focus:border-[var(--gold)] focus:outline-none"
+                    aria-describedby={urlError ? `${urlFieldId}-error` : undefined}
+                    className="mt-1.5 min-h-11 w-full rounded-xl border border-[var(--line)] bg-white px-3.5 py-2 text-left font-mono text-[15px] text-[var(--navy)] placeholder:text-[var(--muted)]/65 hover:border-[var(--line-strong)] focus:border-[var(--gold)] focus:outline-none aria-[invalid=true]:border-red-600 aria-[invalid=true]:focus:border-red-600"
                     {...urlInputProps}
                   />
                   {urlError ? (
-                    <p role="alert" className="mt-1.5 text-[13px] font-medium text-red-700">
+                    <p id={`${urlFieldId}-error`} role="alert" className="mt-1.5 text-[13px] font-medium text-red-700">
                       {urlError}
                     </p>
                   ) : null}
@@ -456,11 +450,12 @@ export function ContentImageCard({
           maxLength={300}
           placeholder={altPlaceholder}
           aria-invalid={Boolean(altError)}
-          className="mt-1.5 min-h-11 w-full rounded-xl border border-[var(--line)] bg-white px-3.5 py-2 text-right text-base text-[var(--navy)] placeholder:text-[var(--muted)]/65 hover:border-[var(--line-strong)] focus:border-[var(--gold)] focus:outline-none"
+          aria-describedby={altError ? `${altFieldId}-error` : undefined}
+          className="mt-1.5 min-h-11 w-full rounded-xl border border-[var(--line)] bg-white px-3.5 py-2 text-right text-base text-[var(--navy)] placeholder:text-[var(--muted)]/65 hover:border-[var(--line-strong)] focus:border-[var(--gold)] focus:outline-none aria-[invalid=true]:border-red-600 aria-[invalid=true]:focus:border-red-600"
           {...altInputProps}
         />
         {altError ? (
-          <p role="alert" className="mt-1 text-[13px] font-medium text-red-700">
+          <p id={`${altFieldId}-error`} role="alert" className="mt-1 text-[13px] font-medium text-red-700">
             {altError}
           </p>
         ) : null}

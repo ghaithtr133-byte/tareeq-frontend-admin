@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { z } from "zod";
 
-import { getApiFieldErrors, normalizeApiError } from "@/lib/api-client/error";
+import { getArabicApiFieldErrors, normalizeApiError } from "@/lib/api-client/error";
 import {
   detailCreatePayload,
   detailPatchPayload,
@@ -206,7 +206,7 @@ function DetailForm({
       else
         setErrors(
           Object.fromEntries(
-            Object.entries(getApiFieldErrors(error)).map(([name, messages]) => [
+            Object.entries(getArabicApiFieldErrors(error)).map(([name, messages]) => [
               name,
               messages[0] ?? "",
             ]),

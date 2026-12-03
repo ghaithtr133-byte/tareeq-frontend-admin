@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { getApiFieldErrors } from "@/lib/api-client/error";
+import { getArabicApiFieldErrors } from "@/lib/api-client/error";
 import {
   isSubmissionId,
   submissionStatuses,
@@ -215,7 +215,7 @@ function WorkflowEditor({
 
   const input = submissionChanges(baseline, status, note);
   const hasChanges = Object.keys(input).length > 0;
-  const fields = mutation.isError ? getApiFieldErrors(mutation.error) : {};
+  const fields = mutation.isError ? getArabicApiFieldErrors(mutation.error) : {};
   const noteTooLong = note !== null && note.length > 5000;
   const pendingClear = note === null && baseline.internalNote !== null;
 

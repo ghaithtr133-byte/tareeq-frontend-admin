@@ -174,6 +174,11 @@ export function getAllowedDevApiEndpoint(segments: readonly string[]): AllowedDe
   }
   if (resource === "site-settings") return segments.length === 2 ? { path: "/admin/site-settings", methods: ["PATCH", "OPTIONS"] } : undefined;
   if (resource === "about") return segments.length === 2 ? { path: "/admin/about", methods: ["GET", "PATCH", "OPTIONS"] } : undefined;
+  if (resource === "scholarship-options") {
+    if (segments.length === 2) return { path: "/admin/scholarship-options", methods: ["GET", "POST", "OPTIONS"] };
+    if (segments.length === 3 && UUID_PATTERN.test(segments[2])) return { path: `/admin/scholarship-options/${segments[2]}`, methods: ["PATCH", "OPTIONS"] };
+    return undefined;
+  }
   if (resource === "faqs") {
     if (segments.length === 2) return { path: "/admin/faqs", methods: ["GET", "POST", "OPTIONS"] };
     if (segments.length === 3 && segments[2] === "order") return { path: "/admin/faqs/order", methods: ["PATCH", "OPTIONS"] };

@@ -3,7 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
-import { getApiFieldErrors, normalizeApiError } from "@/lib/api-client/error";
+import { arabicApiErrorMessage, getApiErrorCode, getArabicApiFieldErrors, normalizeApiError } from "@/lib/api-client/error";
 import { useManagedAccounts } from "@/hook/queries/use-phase4-queries";
 import { useAccountMutation, useAccountPasswordRecoveryMutation } from "@/hook/mutations/use-account-mutation";
 import { managedRoleLabels } from "@/lib/content-labels";
@@ -17,13 +17,6 @@ import { Phase4Error } from "./query-state";
 const ACCOUNTS_PAGE_LIMIT = 20;
 type IdentityValues = { name: string; email: string };
 type Editor = "identity" | "role" | undefined;
-
-function apiErrorCode(error: unknown): string | undefined {
-  const data = normalizeApiError(error).responseData;
-  if (typeof data !== "object" || data === null || !("error" in data)) return undefined;
-  const code = (data as { error?: { code?: unknown } }).error?.code;
-  return typeof code === "string" ? code : undefined;
-}
 
 function changedIdentity(record: ManagedAccount, values: IdentityValues) {
   const parsed = accountIdentityFormSchema.parse(values);
@@ -64,11 +57,15 @@ function AccountCard({ record }: { record: ManagedAccount }) {
       roleForm.reset({ role: result.role }); identityForm.reset({ name: result.name, email: result.email }); setEditing(undefined);
       setIsSuccess(true); setMessage("تم تحديث الحساب وفق استجابة الخادم.");
     } catch (error) {
-      const normalized = normalizeApiError(error); const fields = getApiFieldErrors(error); const duplicateEmail = apiErrorCode(error) === "ADMIN_EMAIL_ALREADY_EXISTS";
+      const normalized = normalizeApiError(error); const fields = getArabicApiFieldErrors(error); const duplicateEmail = getApiErrorCode(error) === "ADMIN_EMAIL_ALREADY_EXISTS";
       setRoleError(fields.role?.[0] ?? ""); setIdentityErrors({ name: fields.name?.[0], email: duplicateEmail ? "البريد الإلكتروني مستخدم لحساب مشرف آخر." : fields.email?.[0] });
       if (normalized.kind !== "cancelled") {
         setIsSuccess(false);
-        setMessage(duplicateEmail ? "تعذر حفظ التعديلات لأن البريد الإلكتروني مستخدم لحساب مشرف آخر." : normalized.status === 409 ? "رفض الخادم التغيير لحماية الحساب الحالي أو آخر SUPER_ADMIN نشط أو لعدم وجود تغيير. احتُفظ بالتعديلات؛ أعد تحميل البيانات قبل المحاولة عند الحاجة." : normalized.status === 403 ? "رفض الخادم التغيير. تحقق من الصلاحيات والأصل الموثوق؛ لم يتغير العرض إلى نجاح." : normalized.status === 401 ? "تعذّر التحديث بسبب صلاحية الجلسة." : "تعذّر تحديث الحساب. احتُفظ بالتعديلات ولم يُعاد الطلب تلقائيًا.");
+        setMessage(duplicateEmail ? "تعذر حفظ التعديلات لأن البريد الإلكتروني مستخدم لحساب مشرف آخر." : arabicApiErrorMessage(error, {
+          notFoundMessage: "تعذّر العثور على الحساب المطلوب. حدّث القائمة قبل إعادة الحفظ.",
+          messages: { statuses: { 409: "رفض الخادم التغيير لحماية الحساب الحالي أو آخر SUPER_ADMIN نشط أو لعدم وجود تغيير. احتُفظ بالتعديلات؛ أعد تحميل البيانات قبل المحاولة عند الحاجة." } },
+          fallbackMessage: "تعذّر تحديث الحساب. احتُفظ بالتعديلات ولم يُعاد الطلب تلقائيًا.",
+        }) ?? "تعذّر تحديث الحساب. احتُفظ بالتعديلات ولم يُعاد الطلب تلقائيًا.");
       }
     }
   }
@@ -84,7 +81,10 @@ function AccountCard({ record }: { record: ManagedAccount }) {
       const normalized = normalizeApiError(error);
       if (normalized.kind !== "cancelled") {
         setIsSuccess(false);
-        setMessage(normalized.status === 404 ? "تعذر العثور على الحساب. أعد تحميل القائمة قبل المحاولة." : normalized.status === 403 ? "رفض الخادم طلب الاستعادة. تحقق من صلاحيات SUPER_ADMIN والأصل الموثوق." : normalized.status === 401 ? "تعذر إرسال الطلب بسبب صلاحية الجلسة." : "تعذر قبول طلب الاستعادة. لم يُعاد الطلب تلقائيًا.");
+        setMessage(arabicApiErrorMessage(error, {
+          notFoundMessage: "تعذر العثور على الحساب. أعد تحميل القائمة قبل المحاولة.",
+          fallbackMessage: "تعذر قبول طلب الاستعادة. لم يُعاد الطلب تلقائيًا.",
+        }) ?? "تعذر قبول طلب الاستعادة. لم يُعاد الطلب تلقائيًا.");
       }
     }
   }

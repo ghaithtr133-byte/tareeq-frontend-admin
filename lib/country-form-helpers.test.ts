@@ -12,7 +12,7 @@ import {
   suggestCountrySeoTitle,
 } from "@/lib/country-form-helpers";
 import { initialContentValues, toContentPatch, toContentPayload, validateContentValues } from "@/lib/content-form";
-import type { Country } from "@/lib/api-client/content";
+import type { Country, CountryStudyGuideSectionInput } from "@/lib/api-client/content";
 
 test("lookupArabicCountrySlug maps common Arabic destinations reliably to lowercase valid slugs", () => {
   assert.equal(lookupArabicCountrySlug("مصر"), "egypt");
@@ -170,19 +170,71 @@ test("Country Create works without English fields and Edit PATCH preserves hidde
   editValues.studyLanguageAr = "العربية والإنجليزية في التخصصات الطبية";
   const patch = toContentPatch("countries", editValues, stored);
   assert.deepEqual(patch, { studyLanguageAr: "العربية والإنجليزية في التخصصات الطبية" });
+  assert.equal("studyGuideSections" in patch, false);
   assert.equal("slug" in patch, false);
   assert.equal("seoTitleAr" in patch, false);
   assert.equal("introductionEn" in patch, false);
   assert.ok(COUNTRY_ADVANCED_FIELD_NAMES.has("slug"));
 });
 
-test("COUNTRY_SECTION_ANCHORS exposes the 4 simplified high-level section groups", () => {
-  assert.equal(COUNTRY_SECTION_ANCHORS.length, 4);
+test("Optional Country image fields are omitted when empty and require Arabic alt text only with an image", () => {
+  const values = initialContentValues("countries");
+  Object.assign(values, {
+    nameAr: "ماليزيا",
+    slug: "malaysia",
+    introductionAr: "وجهة تعليمية متقدمة في آسيا.",
+    detailsAr: "تضم جامعات معترفًا بها دوليًا وتكاليف معيشة مناسبة.",
+  });
+
+  assert.equal(validateContentValues("countries", values).imageAltAr, undefined);
+  const payload = toContentPayload("countries", values);
+  assert.equal("imageUrl" in payload, false);
+  assert.equal("imageAltAr" in payload, false);
+
+  values.imageUrl = "https://example.com/malaysia.jpg";
+  assert.equal(validateContentValues("countries", values).imageAltAr, "يرجى إدخال النص البديل للصورة.");
+
+});
+
+test("Country study-guide sections round-trip through the atomic Country payload", () => {
+  const stored: Country = {
+    id: "0fdabb18-6aa3-4b91-9e78-8157ddc2ad51", slug: "jordan", featured: false, publishedAt: null, seoTitleAr: null, seoDescriptionAr: null,
+    nameAr: "الأردن", nameEn: null, introductionAr: "مقدمة", introductionEn: null, detailsAr: "تفاصيل", detailsEn: null,
+    imageUrl: null, imageAltAr: null, imageAltEn: null, overviewImageUrl: null, overviewImageAltAr: null,
+    studyLanguageAr: null, tuitionSummaryAr: null, admissionSummaryAr: null, applicationDatesSummaryAr: null,
+    studyGuideSections: [
+      { id: "1", section: "ACADEMIC_SYSTEM", titleAr: "نظام الدراسة والتخصصات", bodyAr: "محتوى النظام", displayOrder: 1 },
+      { id: "2", section: "ADMISSION_DOCUMENTS", titleAr: "القبول والوثائق المطلوبة", bodyAr: "محتوى القبول", displayOrder: 2 },
+      { id: "3", section: "COSTS_STUDENT_LIFE", titleAr: "التكاليف والحياة الطلابية", bodyAr: "محتوى التكاليف", displayOrder: 3 },
+    ],
+    status: "DRAFT", createdAt: "2026-01-10T09:00:00.000Z", updatedAt: "2026-02-12T09:00:00.000Z",
+  };
+  const values = initialContentValues("countries", stored);
+  assert.deepEqual(toContentPayload("countries", values).studyGuideSections, [
+    { section: "ACADEMIC_SYSTEM", contentAr: "محتوى النظام" },
+    { section: "ADMISSION_DOCUMENTS", contentAr: "محتوى القبول" },
+    { section: "COSTS_STUDENT_LIFE", contentAr: "محتوى التكاليف" },
+  ]);
+
+  const sections = values.studyGuideSections as CountryStudyGuideSectionInput[];
+  sections[1] = { ...sections[1], contentAr: "محتوى قبول محدّث" };
+  assert.deepEqual(toContentPatch("countries", values, stored), {
+    studyGuideSections: [
+      { section: "ACADEMIC_SYSTEM", contentAr: "محتوى النظام" },
+      { section: "ADMISSION_DOCUMENTS", contentAr: "محتوى قبول محدّث" },
+      { section: "COSTS_STUDENT_LIFE", contentAr: "محتوى التكاليف" },
+    ],
+  });
+});
+
+test("COUNTRY_SECTION_ANCHORS exposes the integrated study-guide group", () => {
+  assert.equal(COUNTRY_SECTION_ANCHORS.length, 5);
   assert.deepEqual(
     COUNTRY_SECTION_ANCHORS.map((item) => item.id),
     [
       "country-group-basic",
-      "country-group-content",
+      "country-group-student-facts",
+      "country-group-study-guide",
       "country-group-media",
       "country-group-publishing",
     ],

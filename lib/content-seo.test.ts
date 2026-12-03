@@ -46,7 +46,7 @@ const scholarship: Scholarship = {
   countryId: country.id,
   universityId: null,
   studyLevel: "BACHELOR",
-  fundingType: "FULL",
+  fundingType: "FULL", summaryAr: "ملخص المنحة",
   requirementsAr: "متطلبات المنحة",
   requirementsEn: "Stored English requirements",
   descriptionAr: "وصف المنحة",

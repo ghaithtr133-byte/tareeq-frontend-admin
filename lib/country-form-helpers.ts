@@ -217,6 +217,9 @@ export const COUNTRY_FIELD_FOCUS_ORDER: readonly string[] = [
   "admissionSummaryAr",
   "applicationDatesSummaryAr",
   "tuitionSummaryAr",
+  "studyGuideSections.0.contentAr",
+  "studyGuideSections.1.contentAr",
+  "studyGuideSections.2.contentAr",
   "imageUrl",
   "imageAltAr",
   "overviewImageUrl",
@@ -236,7 +239,8 @@ export interface CountrySectionAnchor {
 
 export const COUNTRY_SECTION_ANCHORS: readonly CountrySectionAnchor[] = [
   { id: "country-group-basic", label: "المعلومات الأساسية" },
-  { id: "country-group-content", label: "المحتوى والدليل" },
+  { id: "country-group-student-facts", label: "معلومات مهمة للطلاب" },
+  { id: "country-group-study-guide", label: "دليل الدراسة التفصيلي" },
   { id: "country-group-media", label: "الصور والمعلومات" },
   { id: "country-group-publishing", label: "النشر والإعدادات" },
 ];

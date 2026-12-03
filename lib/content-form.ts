@@ -1,10 +1,10 @@
 import { z } from "zod";
 
-import type { AdminContentResource, Article, ArticleRichTextBlock, ContentRecord, ContentTypeMap, Country, Scholarship, University } from "@/lib/api-client/content";
+import { countryStudyGuideSectionKeys, type AdminContentResource, type Article, type ArticleRichTextBlock, type ContentRecord, type ContentTypeMap, type Country, type CountryStudyGuideSectionInput, type PublicationStatus, type Scholarship, type University } from "@/lib/api-client/content";
 import { articleBlockOptions, contentDefinitions } from "@/lib/content-config";
 import { uuidSchema } from "@/lib/university-schemas";
 
-export type ContentFormValues = Record<string, string | boolean | ArticleRichTextBlock[] | string[] | undefined>;
+export type ContentFormValues = Record<string, string | boolean | ArticleRichTextBlock[] | string[] | CountryStudyGuideSectionInput[] | undefined>;
 export type ParentCreateIntent = "finish" | "details";
 export type ContentPatchOptions = {
   /**
@@ -13,6 +13,10 @@ export type ContentPatchOptions = {
    * default form value from changing a stored publication state.
    */
   statusChanged?: boolean;
+};
+export type ContentValidationOptions = {
+  /** Existing published legacy Scholarships can be edited without a summary until a later transition. */
+  scholarshipBaselineStatus?: PublicationStatus;
 };
 const resourcesWithDetails = new Set<AdminContentResource>(["countries", "scholarships", "services"]);
 
@@ -39,6 +43,13 @@ export function initialContentValues(resource: AdminContentResource, record?: Co
     else if (field.kind === "number") values[field.name] = recordValue === undefined || recordValue === null ? "0" : String(recordValue);
     else values[field.name] = field.kind === "datetime-local" ? toDateTimeLocal(recordValue) : recordValue === undefined || recordValue === null ? "" : String(recordValue);
   }
+  if (resource === "countries") {
+    const country = record as Country | undefined;
+    values.studyGuideSections = countryStudyGuideSectionKeys.map((section) => ({
+      section,
+      contentAr: country?.studyGuideSections?.find((item) => item.section === section)?.bodyAr ?? null,
+    }));
+  }
   if (resource === "scholarships" && !values.applicationStatus) values.applicationStatus = "OPEN";
   if (resource === "articles") {
     const article = record as Article | undefined;
@@ -51,6 +62,47 @@ export function initialContentValues(resource: AdminContentResource, record?: Co
 
 function isBlank(value: unknown): boolean {
   return typeof value !== "string" || value.trim() === "";
+}
+
+type ImageFieldPair = {
+  url: string;
+  alt: string;
+};
+
+const imageFieldPairs: Readonly<Partial<Record<AdminContentResource, readonly ImageFieldPair[]>>> = {
+  countries: [
+    { url: "imageUrl", alt: "imageAltAr" },
+    { url: "overviewImageUrl", alt: "overviewImageAltAr" },
+  ],
+  universities: [
+    { url: "imageUrl", alt: "imageAltAr" },
+    { url: "logoUrl", alt: "logoAltAr" },
+  ],
+  scholarships: [{ url: "imageUrl", alt: "imageAltAr" }],
+  services: [{ url: "imageUrl", alt: "imageAltAr" }],
+  articles: [{ url: "coverImageUrl", alt: "coverImageAltAr" }],
+};
+
+function validateImageFieldPairs(resource: AdminContentResource, values: ContentFormValues, errors: Record<string, string>) {
+  for (const pair of imageFieldPairs[resource] ?? []) {
+    const hasImage = !isBlank(values[pair.url]);
+    const hasAlt = !isBlank(values[pair.alt]);
+    if (hasImage && !hasAlt) {
+      errors[pair.alt] = "يرجى إدخال النص البديل للصورة.";
+    }
+  }
+}
+
+function countryStudyGuidePayload(value: unknown): CountryStudyGuideSectionInput[] {
+  const input = Array.isArray(value) ? value : [];
+  return countryStudyGuideSectionKeys.map((section) => {
+    const item = input.find(
+      (candidate): candidate is CountryStudyGuideSectionInput =>
+        typeof candidate === "object" && candidate !== null && (candidate as { section?: unknown }).section === section,
+    );
+    const content = typeof item?.contentAr === "string" ? item.contentAr.trim() : "";
+    return { section, contentAr: content || null };
+  });
 }
 
 function seoText(value: unknown, maxLength: number): string | undefined {
@@ -217,7 +269,7 @@ function scholarshipSeoDescription(descriptionAr: unknown, requirementsAr: unkno
   return seoText(descriptionAr, 320) ?? seoText(requirementsAr, 320);
 }
 
-/** The current Scholarship contract has no summaryAr, so descriptionAr is its actual primary source. */
+/** Scholarship summaryAr is independent author content; descriptionAr remains the SEO fallback source. */
 export function applyScholarshipSeoDefaults(values: ContentFormValues, record?: Scholarship): ContentFormValues {
   const next = { ...values };
   const title = scholarshipSeoTitle(next.titleAr);
@@ -259,7 +311,11 @@ function toDateTimeLocal(value: unknown): string {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, -1);
 }
 
-export function validateContentValues(resource: AdminContentResource, values: ContentFormValues): Record<string, string> {
+export function scholarshipSummaryRequired(values: ContentFormValues, baselineStatus?: PublicationStatus): boolean {
+  return values.status === "PUBLISHED" && baselineStatus !== "PUBLISHED";
+}
+
+export function validateContentValues(resource: AdminContentResource, values: ContentFormValues, options: ContentValidationOptions = {}): Record<string, string> {
   const errors: Record<string, string> = {};
   if (resource === "universities") {
     if (String(values.slug ?? "").trim().length < 2) errors.slug = "المعرّف النصي حرفان على الأقل.";
@@ -312,6 +368,10 @@ export function validateContentValues(resource: AdminContentResource, values: Co
       if (!parsedEn.success) errors.bodyEn = parsedEn.error.issues[0]?.message ?? "تحقق من محتوى المقال الإنجليزي.";
     }
   }
+  if (resource === "scholarships" && scholarshipSummaryRequired(values, options.scholarshipBaselineStatus) && isBlank(values.summaryAr)) {
+    errors.summaryAr = "الوصف المختصر للمنحة مطلوب عند النشر.";
+  }
+  validateImageFieldPairs(resource, values, errors);
   return errors;
 }
 
@@ -341,6 +401,7 @@ export function toContentPayload<K extends AdminContentResource>(resource: K, va
     payload.bodyAr = values.bodyAr ?? [];
     payload.bodyEn = Array.isArray(values.bodyEn) && values.bodyEn.length ? values.bodyEn : null;
   }
+  if (resource === "countries") payload.studyGuideSections = countryStudyGuidePayload(values.studyGuideSections);
   return payload as ContentTypeMap[K]["input"];
 }
 

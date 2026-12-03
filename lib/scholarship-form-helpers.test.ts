@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import type { Scholarship } from "@/lib/api-client/content";
-import { initialContentValues, toContentPayload, validateContentValues } from "@/lib/content-form";
+import { initialContentValues, toContentPatch, toContentPayload, validateContentValues } from "@/lib/content-form";
 import {
   SCHOLARSHIP_ADVANCED_FIELD_NAMES,
   SCHOLARSHIP_SECTION_ANCHORS,
@@ -15,6 +15,8 @@ import {
   suggestScholarshipSeoTitle,
   transliterateArabicToSlug,
 } from "@/lib/scholarship-form-helpers";
+import { scholarshipOptionSelectOptions } from "@/lib/scholarship-option-catalog";
+import { scholarshipFieldErrorMessage } from "@/lib/scholarship-form-errors";
 
 test("transliterateArabicToSlug produces clean valid Latin slugs or returns null when unmappable", () => {
   const s1 = transliterateArabicToSlug("منحة الهندسة للطلبة الدوليين");
@@ -124,6 +126,7 @@ test("Scholarship Create works without English fields and buildScholarshipPatch 
   const createPayload = toContentPayload("scholarships", createValues);
   assert.equal(createPayload.titleEn, undefined);
   assert.equal(createPayload.slug, "academic-excellence");
+  assert.equal(createPayload.summaryAr, null);
 
   const stored: Scholarship = {
     id: "67a1dc3c-c31b-43dd-b7dd-ddf957b4ec14",
@@ -137,7 +140,7 @@ test("Scholarship Create works without English fields and buildScholarshipPatch 
     countryId: "0fdabb18-6aa3-4b91-9e78-8157ddc2ad51",
     universityId: "d6465d5f-5d39-4bd1-ac2a-2d5eae2b3252",
     studyLevel: "بكالوريوس",
-    fundingType: "تمويل جزئي",
+    fundingType: "تمويل جزئي", summaryAr: null,
     requirementsAr: "سجل أكاديمي جيد وإثبات لغة.",
     requirementsEn: "Good academic record and language evidence.",
     descriptionAr: "منحة مساندة لدراسة الهندسة.",
@@ -173,5 +176,63 @@ test("Scholarship Create works without English fields and buildScholarshipPatch 
   assert.equal(isScholarshipUniversityCompatible("", "c2"), true);
   assert.ok(SCHOLARSHIP_ADVANCED_FIELD_NAMES.has("slug"));
   assert.equal(SCHOLARSHIP_SECTION_ANCHORS.length, 4);
+});
+
+test("Scholarship summaryAr follows publication rules and PATCH sends only its changed value", () => {
+  const draft = initialContentValues("scholarships");
+  Object.assign(draft, { titleAr: "منحة", slug: "grant", studyLevel: "LEVEL", fundingType: "FUND", requirementsAr: "متطلبات", descriptionAr: "وصف", status: "DRAFT" });
+  assert.deepEqual(validateContentValues("scholarships", draft), {});
+
+  const published = { ...draft, status: "PUBLISHED", summaryAr: "ملخص عربي صالح" };
+  assert.deepEqual(validateContentValues("scholarships", published), {});
+  assert.equal(toContentPayload("scholarships", published).summaryAr, "ملخص عربي صالح");
+  assert.equal(validateContentValues("scholarships", { ...draft, status: "PUBLISHED", summaryAr: "" }).summaryAr, "الوصف المختصر للمنحة مطلوب عند النشر.");
+
+  const baseline: Scholarship = {
+    id: "67a1dc3c-c31b-43dd-b7dd-ddf957b4ec14", slug: "draft-grant", featured: false, publishedAt: null, seoTitleAr: null, seoDescriptionAr: null,
+    titleAr: "منحة مسودة", titleEn: null, countryId: null, universityId: null, studyLevel: "LEVEL", fundingType: "FUND", summaryAr: null,
+    requirementsAr: "متطلبات", requirementsEn: null, descriptionAr: "وصف", descriptionEn: null, verifiedDeadline: null, officialSourceUrl: null, applicationStatus: "OPEN", status: "DRAFT", createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z",
+  };
+  const values = initialContentValues("scholarships", baseline);
+  Object.assign(values, { status: "PUBLISHED", summaryAr: "ملخص جديد" });
+  assert.deepEqual(buildScholarshipPatch(values, baseline, { statusChanged: true }), { summaryAr: "ملخص جديد", status: "PUBLISHED" });
+
+  const legacyPublished = { ...baseline, status: "PUBLISHED" as const, publishedAt: "2026-02-01T00:00:00.000Z" };
+  const legacyValues = initialContentValues("scholarships", legacyPublished);
+  legacyValues.titleAr = "منحة قديمة محدّثة";
+  assert.deepEqual(validateContentValues("scholarships", legacyValues, { scholarshipBaselineStatus: legacyPublished.status }), {});
+});
+
+test("Dynamic scholarship options use codes, Arabic names, and keep inactive values only when already persisted", () => {
+  const options = [
+    { id: "1", type: "STUDY_LEVEL" as const, code: "ACTIVE", nameAr: "نشط", isActive: true, sortOrder: 1, createdAt: "", updatedAt: "" },
+    { id: "2", type: "STUDY_LEVEL" as const, code: "OLD_LEVEL", nameAr: "قديم", isActive: false, sortOrder: 2, createdAt: "", updatedAt: "" },
+  ];
+  assert.deepEqual(scholarshipOptionSelectOptions(options, "OLD_LEVEL", true, (code) => code), [{ value: "OLD_LEVEL", label: "قديم (غير مفعّل)" }, { value: "ACTIVE", label: "نشط" }]);
+  assert.deepEqual(scholarshipOptionSelectOptions(options, "OLD_LEVEL", false, (code) => code), [{ value: "ACTIVE", label: "نشط" }]);
+});
+
+test("Scholarship backend field errors never expose English implementation messages", () => {
+  assert.equal(scholarshipFieldErrorMessage("summaryAr", "A non-empty Arabic summary is required before publication."), "الوصف المختصر للمنحة مطلوب عند النشر.");
+  assert.equal(scholarshipFieldErrorMessage("studyLevel", "Select an active study-level option."), "يرجى اختيار مستوى دراسي مفعّل.");
+  assert.equal(scholarshipFieldErrorMessage("fundingType", "Invalid funding option"), "يرجى اختيار نوع تمويل مفعّل.");
+});
+
+test("Optional scholarship source URL accepts blanks and preserves nullable PATCH semantics", () => {
+  const values = initialContentValues("scholarships");
+  Object.assign(values, {
+    titleAr: "منحة", slug: "grant", studyLevel: "LEVEL", fundingType: "FUND", requirementsAr: "متطلبات", descriptionAr: "وصف", officialSourceUrl: "",
+  });
+  assert.equal(validateContentValues("scholarships", values).officialSourceUrl, undefined);
+  assert.equal(toContentPayload("scholarships", values).officialSourceUrl, null);
+
+  const baseline = {
+    id: "67a1dc3c-c31b-43dd-b7dd-ddf957b4ec14", slug: "grant", featured: false, publishedAt: null, seoTitleAr: null, seoDescriptionAr: null,
+    titleAr: "منحة", titleEn: null, countryId: null, universityId: null, studyLevel: "LEVEL", fundingType: "FUND", summaryAr: null,
+    requirementsAr: "متطلبات", requirementsEn: null, descriptionAr: "وصف", descriptionEn: null, verifiedDeadline: null, officialSourceUrl: null, applicationStatus: "OPEN", status: "DRAFT" as const, createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z",
+  } satisfies Scholarship;
+  assert.throws(() => toContentPatch("scholarships", values, baseline), /لا توجد تغييرات للحفظ/);
+  const sourceToClear = { ...baseline, officialSourceUrl: "https://example.edu/source" };
+  assert.deepEqual(toContentPatch("scholarships", values, sourceToClear), { officialSourceUrl: null });
 });
 

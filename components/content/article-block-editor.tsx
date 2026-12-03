@@ -198,9 +198,9 @@ function ArticleRichTextSurface({
         className={`article-rich-text-editor min-h-56 min-w-0 w-full max-w-full overflow-x-hidden rounded-xl border border-[var(--line)] bg-white px-3 py-3 text-[15px] leading-7 text-[var(--navy)] outline-none transition-colors [overflow-wrap:anywhere] empty:before:pointer-events-none empty:before:text-[var(--muted)] empty:before:content-[attr(data-placeholder)] hover:border-[var(--line-strong)] focus:border-[var(--gold)] focus:ring-2 focus:ring-[var(--gold-soft)] sm:min-h-64 sm:p-4 sm:text-base sm:leading-8 [&_h2]:mt-5 [&_h2]:text-lg [&_h2]:font-bold [&_h2]:leading-8 sm:[&_h2]:mt-6 sm:[&_h2]:text-xl sm:[&_h2]:leading-9 [&_h3]:mt-4 [&_h3]:text-base [&_h3]:font-bold sm:[&_h3]:mt-5 sm:[&_h3]:text-lg [&_blockquote]:my-3 [&_blockquote]:border-[var(--gold)] [&_blockquote]:text-[var(--muted)] [&_li]:break-words [&_ol]:my-2.5 [&_ol]:list-inside [&_ol]:list-decimal [&_ul]:my-2.5 [&_ul]:list-inside [&_ul]:list-disc ${direction === "rtl" ? "text-right [&_blockquote]:border-r-4 [&_blockquote]:pr-3 sm:[&_blockquote]:pr-4" : "text-left [&_blockquote]:border-l-4 [&_blockquote]:pl-3 sm:[&_blockquote]:pl-4"}`}
       />
 
-      <p className="text-xs leading-5 text-[var(--muted)] sm:text-[13px]">
+      {/* <p className="text-xs leading-5 text-[var(--muted)] sm:text-[13px]">
         الصق النص بأمان؛ يُزال أي تنسيق غير مدعوم. استخدم Ctrl+Z للتراجع وCtrl+Y للإعادة.
-      </p>
+      </p> */}
       {error ? <p id={`${fieldId ?? name}-error`} className="text-xs font-medium text-red-700" role="alert">{error}</p> : null}
     </fieldset>
   );

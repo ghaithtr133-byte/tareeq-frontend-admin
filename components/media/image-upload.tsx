@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { validateImageFile, type MediaResource } from "@/lib/api-client/images";
 import { useImageUpload } from "@/hook/mutations/use-image-upload";
-import { normalizeApiError } from "@/lib/api-client/error";
+import { arabicApiErrorMessage, normalizeApiError } from "@/lib/api-client/error";
 import { useAdminAccess } from "@/providers/admin-access-provider";
 import { SpinnerIcon, UploadIcon } from "@/components/ui/admin-icons";
 
@@ -14,6 +14,8 @@ export function ImageUpload({
   disabled = false,
   label = "رفع صورة جديدة",
   manualUrlAvailable = true,
+  inputId,
+  error,
 }: {
   resource: MediaResource;
   onUploaded: (url: string) => void;
@@ -21,6 +23,9 @@ export function ImageUpload({
   label?: string;
   /** Some forms intentionally accept uploads only and do not expose a URL field. */
   manualUrlAvailable?: boolean;
+  /** Connects a surrounding form error to the file chooser. */
+  inputId?: string;
+  error?: string;
 }) {
   const access = useAdminAccess();
   const upload = useImageUpload(resource);
@@ -51,12 +56,15 @@ export function ImageUpload({
   const unavailable = disabled || pending || access.mockEnabled;
 
   return (
-    <div className="space-y-3 rounded-xl border border-dashed border-[var(--line-strong)] bg-[var(--surface-subtle)] p-4">
+    <div className={`space-y-3 rounded-xl border border-dashed bg-[var(--surface-subtle)] p-4 ${error ? "border-red-400" : "border-[var(--line-strong)]"}`}>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <label className="min-w-0 flex-1 space-y-1.5 text-xs font-semibold text-[var(--navy)]">
           <span className="block">{label}</span>
           <input
+            id={inputId}
             aria-label={label}
+            aria-invalid={Boolean(error)}
+            aria-describedby={error && inputId ? `${inputId}-error` : undefined}
             type="file"
             accept="image/jpeg,image/png,image/webp"
             disabled={unavailable}
@@ -104,17 +112,10 @@ export function ImageUpload({
               if (normalized.status === 401) access.reportContentUnauthorized();
               if (normalized.kind !== "cancelled") {
                 setIsError(true);
-                setMessage(
-                  normalized.status === 413
-                    ? "الصورة أو طلب الرفع أكبر من الحد المسموح."
-                    : normalized.status === 415
-                      ? "صيغة الصورة غير مدعومة."
-                      : normalized.status === 403
-                        ? "لم يُسمح برفع الصورة. تحقق من الصلاحيات."
-                        : normalized.status === 502 || normalized.status === 503
-                          ? "خدمة الصور غير متاحة مؤقتًا. بيانات النموذج محفوظة."
-                          : "تعذّر رفع الصورة. تحقق من الملف والاتصال؛ لم تُفقد بيانات النموذج.",
-                );
+                setMessage(arabicApiErrorMessage(error, {
+                  messages: { statuses: { 415: "صيغة الصورة غير مدعومة." } },
+                  fallbackMessage: "تعذّر رفع الصورة. تحقق من الملف والاتصال؛ لم تُفقد بيانات النموذج.",
+                }) ?? "تعذّر رفع الصورة. تحقق من الملف والاتصال؛ لم تُفقد بيانات النموذج.");
               }
             } finally {
               setPending(false);
@@ -130,6 +131,8 @@ export function ImageUpload({
           <span>{pending ? `جارٍ الرفع ${progress}%` : "رفع الصورة"}</span>
         </button>
       </div>
+
+      {error && inputId ? <p id={`${inputId}-error`} role="alert" className="text-xs font-medium text-red-700">{error}</p> : null}
 
       {preview ? (
         <div className="overflow-hidden rounded-lg border border-[var(--line)] bg-white p-2">

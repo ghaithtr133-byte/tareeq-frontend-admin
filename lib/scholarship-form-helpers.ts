@@ -254,6 +254,7 @@ export const SCHOLARSHIP_ADVANCED_FIELD_NAMES = new Set([
 /** Visual top-to-bottom field focus priority for Scholarship validation failures. */
 export const SCHOLARSHIP_FIELD_FOCUS_ORDER: readonly string[] = [
   "titleAr",
+  "summaryAr",
   "countryId",
   "universityId",
   "studyLevel",

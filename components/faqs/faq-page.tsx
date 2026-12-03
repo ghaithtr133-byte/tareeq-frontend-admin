@@ -53,8 +53,11 @@ export function FaqPage({ initialGroup }: { initialGroup?: FaqGroup } = {}) {
   const [editor, setEditor] = useState<Faq | "new">();
   const [ordering, setOrdering] = useState(false);
   const [message, setMessage] = useState("");
+  const [faqToDelete, setFaqToDelete] = useState<Faq>();
+  const [deleteError, setDeleteError] = useState("");
   const editorAnchorRef = useRef<HTMLDivElement>(null);
   const shouldScrollToEditorRef = useRef(false);
+  const deleteRequestInFlightRef = useRef(false);
   const actions = useFaqMutation(group);
   const remove = useFaqDelete();
   const createGroup: FaqGroup = initialGroup && initialGroup.scope !== "SERVICE" ? initialGroup : { scope: "GLOBAL" };
@@ -71,6 +74,24 @@ export function FaqPage({ initialGroup }: { initialGroup?: FaqGroup } = {}) {
   const list = useFaqList({ ...group, page, limit, status });
   const locked = Boolean(editor) || ordering;
   const hasActiveFilters = Boolean(status) || group.scope !== "GLOBAL";
+
+  async function confirmDelete() {
+    if (!faqToDelete || deleteRequestInFlightRef.current || remove.isPending) return;
+    deleteRequestInFlightRef.current = true;
+    setDeleteError("");
+
+    try {
+      await remove.mutateAsync(faqToDelete.id);
+      setFaqToDelete(undefined);
+      setMessage("تم حذف السؤال.");
+    } catch {
+      const nextMessage = "تعذّر حذف السؤال. لا يمكن حذف السؤال المنشور قبل أرشفته.";
+      setDeleteError(nextMessage);
+      setMessage(nextMessage);
+    } finally {
+      deleteRequestInFlightRef.current = false;
+    }
+  }
 
   useEffect(() => {
     if (!editor || !shouldScrollToEditorRef.current) return;
@@ -358,7 +379,7 @@ export function FaqPage({ initialGroup }: { initialGroup?: FaqGroup } = {}) {
                 </button>
                 {faq.status === "DRAFT" ? <button type="button" className={`${buttonClass} enabled:cursor-pointer`} disabled={locked || actions.isPending} onClick={() => void actions.mutateAsync({ id: faq.id, update: { status: "PUBLISHED" } }).then(() => setMessage("تم نشر السؤال."), () => setMessage("تعذّر تغيير حالة السؤال."))}>نشر</button> : null}
                 {faq.status === "PUBLISHED" ? <><button type="button" className={buttonClass} disabled={locked || actions.isPending} onClick={() => void actions.mutateAsync({ id: faq.id, update: { status: "DRAFT" } }).then(() => setMessage("تمت إعادة السؤال إلى المسودة."), () => setMessage("تعذّر تغيير حالة السؤال."))}>إرجاع لمسودة</button><button type="button" className={buttonClass} disabled={locked || actions.isPending} onClick={() => void actions.mutateAsync({ id: faq.id, update: { status: "ARCHIVED" } }).then(() => setMessage("تمت أرشفة السؤال."), () => setMessage("تعذّر أرشفة السؤال."))}>أرشفة</button></> : null}
-                <button type="button" title={faq.status === "PUBLISHED" ? "أرشف السؤال قبل حذفه." : undefined} className="inline-flex min-h-10 items-center justify-center gap-1 rounded-lg border border-red-200 px-3 text-xs font-semibold text-red-700 enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-45" disabled={locked || remove.isPending || faq.status === "PUBLISHED"} onClick={() => { if (window.confirm(`سيُحذف السؤال «${faq.questionAr}» نهائياً. هل تريد المتابعة؟`)) void remove.mutateAsync(faq.id).then(() => setMessage("تم حذف السؤال."), () => setMessage("تعذّر حذف السؤال. لا يمكن حذف السؤال المنشور قبل أرشفته.")); }}><TrashIcon className="size-3.5" />حذف</button>
+                <button type="button" title={faq.status === "PUBLISHED" ? "أرشف السؤال قبل حذفه." : undefined} className="inline-flex min-h-10 items-center justify-center gap-1 rounded-lg border border-red-200 px-3 text-xs font-semibold text-red-700 enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-45" disabled={locked || remove.isPending || faq.status === "PUBLISHED"} onClick={() => { setDeleteError(""); setFaqToDelete(faq); }}><TrashIcon className="size-3.5" />حذف</button>
                 </div>
               </div>
             </article>
@@ -373,6 +394,20 @@ export function FaqPage({ initialGroup }: { initialGroup?: FaqGroup } = {}) {
             if (!locked) setPage(next);
           }}
         />
+      ) : null}
+
+      {faqToDelete ? (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/50 p-5" role="presentation">
+          <div role="dialog" aria-modal="true" aria-labelledby="delete-faq-title" aria-describedby="delete-faq-description" className="w-full max-w-md rounded-2xl bg-white p-5 text-right shadow-2xl">
+            <h3 id="delete-faq-title" className="font-bold text-[var(--navy)]">حذف السؤال؟</h3>
+            <p id="delete-faq-description" className="mt-2 text-sm text-[var(--muted)]">سيُحذف السؤال «{faqToDelete.questionAr}» نهائياً. هل تريد المتابعة؟</p>
+            {deleteError ? <p role="alert" className="mt-3 text-sm font-medium text-red-700">{deleteError}</p> : null}
+            <div className="mt-5 flex flex-wrap gap-2">
+              <button type="button" disabled={remove.isPending} className="inline-flex min-h-10 items-center justify-center rounded-lg bg-red-700 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-red-800 disabled:cursor-wait disabled:opacity-45" onClick={() => void confirmDelete()}>{remove.isPending ? "جارٍ الحذف…" : "تأكيد الحذف"}</button>
+              <button type="button" className={buttonClass} disabled={remove.isPending} onClick={() => { setDeleteError(""); setFaqToDelete(undefined); }}>إلغاء</button>
+            </div>
+          </div>
+        </div>
       ) : null}
     </section>
   );

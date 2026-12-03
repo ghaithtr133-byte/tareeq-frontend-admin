@@ -5,18 +5,16 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm, useWatch } from "react-hook-form";
 
-import type { Country, PublicationStatus } from "@/lib/api-client/content";
-import { getApiFieldErrors, normalizeApiError } from "@/lib/api-client/error";
+import type { Country, CountryStudyGuideSectionKey, PublicationStatus } from "@/lib/api-client/content";
+import { arabicApiErrorMessage, getArabicApiFieldErrors, normalizeApiError } from "@/lib/api-client/error";
 import { CountryImageCard } from "@/components/content/country-image-card";
 import { ContentHardDeleteDialog } from "@/components/content/content-hard-delete-dialog";
-import { DetailCollectionManager } from "@/components/content/detail-collection-manager";
 import { ErrorState, LoadingState } from "@/components/dashboard/states";
 import { SwitchToggle } from "@/components/ui/switch-toggle";
 import {
   AlertTriangleIcon,
   ChevronDownIcon,
   ChevronRightIcon,
-  InfoIcon,
   SpinnerIcon,
 } from "@/components/ui/admin-icons";
 import { useCreateContent, useUpdateContent } from "@/hook/mutations/use-content-mutations";
@@ -32,19 +30,42 @@ import {
 } from "@/lib/content-form";
 import { COUNTRY_FIELD_FOCUS_ORDER, COUNTRY_SECTION_ANCHORS, resolveAutoCountrySlug } from "@/lib/country-form-helpers";
 import { StaleContentSessionError } from "@/lib/content-session";
+import { focusFirstInvalidField } from "@/lib/form-error-navigation";
 import { useAdminAccess } from "@/providers/admin-access-provider";
 
 const textInputClass =
-  "mt-1.5 min-h-11 w-full rounded-xl border border-[var(--line)] bg-white px-3.5 py-2.5 text-base text-[var(--navy)] placeholder:text-[var(--muted)]/65 hover:border-[var(--line-strong)] focus:border-[var(--gold)] focus:outline-none";
+  "mt-1.5 min-h-11 w-full rounded-xl border border-[var(--line)] bg-white px-3.5 py-2.5 text-base text-[var(--navy)] placeholder:text-[var(--muted)]/65 hover:border-[var(--line-strong)] focus:border-[var(--gold)] focus:outline-none aria-[invalid=true]:border-red-600 aria-[invalid=true]:focus:border-red-600";
 
 const textareaBaseClass =
-  "mt-1.5 w-full resize-y rounded-xl border border-[var(--line)] bg-white px-3.5 py-2.5 text-base leading-7 text-[var(--navy)] placeholder:text-[var(--muted)]/65 hover:border-[var(--line-strong)] focus:border-[var(--gold)] focus:outline-none";
+  "mt-1.5 w-full resize-y rounded-xl border border-[var(--line)] bg-white px-3.5 py-2.5 text-base leading-7 text-[var(--navy)] placeholder:text-[var(--muted)]/65 hover:border-[var(--line-strong)] focus:border-[var(--gold)] focus:outline-none aria-[invalid=true]:border-red-600 aria-[invalid=true]:focus:border-red-600";
 
 const statusLabelMap: Record<PublicationStatus, string> = {
   DRAFT: "مسودة",
   PUBLISHED: "منشورة",
   ARCHIVED: "مؤرشفة",
 };
+
+const studyGuideSections: ReadonlyArray<{
+  section: CountryStudyGuideSectionKey;
+  title: string;
+  helper: string;
+}> = [
+  {
+    section: "ACADEMIC_SYSTEM",
+    title: "نظام الدراسة والتخصصات",
+    helper: "يظهر هذا الوصف في قسم نظام الدراسة والتخصصات على صفحة الدولة العامة.",
+  },
+  {
+    section: "ADMISSION_DOCUMENTS",
+    title: "القبول والوثائق المطلوبة",
+    helper: "يظهر هذا الوصف في قسم القبول والوثائق المطلوبة على صفحة الدولة العامة.",
+  },
+  {
+    section: "COSTS_STUDENT_LIFE",
+    title: "التكاليف والحياة الطلابية",
+    helper: "يظهر هذا الوصف في قسم التكاليف والحياة الطلابية على صفحة الدولة العامة.",
+  },
+];
 
 function SectionHeader({
   step,
@@ -175,19 +196,21 @@ export function CountryFormPage({ id }: { id?: string }) {
     const firstKey =
       COUNTRY_FIELD_FOCUS_ORDER.find((field) => field in errorMap) ?? keys[0];
 
+    const guideMatch = /^studyGuideSections(?:\.|\[)(\d+)/.exec(firstKey);
     const fallbackVisible = needsSlugFallback && firstKey === "slug";
-    const targetId =
-      fallbackVisible ? "countries-slug-fallback" : `countries-${firstKey}`;
+    const targetId = guideMatch
+      ? `countries-studyGuide-${guideMatch[1]}`
+      : fallbackVisible
+        ? "countries-slug-fallback"
+        : `countries-${firstKey}`;
 
-    window.requestAnimationFrame(() => {
-      window.requestAnimationFrame(() => {
-        const el = document.getElementById(targetId);
-        if (el) {
-          el.focus({ preventScroll: true });
-          el.scrollIntoView({ behavior: "smooth", block: "center" });
-        }
-      });
-    });
+    focusFirstInvalidField([
+      targetId,
+      ...keys.map((key) => {
+        const match = /^studyGuideSections(?:\.|\[)(\d+)/.exec(key);
+        return match ? `countries-studyGuide-${match[1]}` : `countries-${key}`;
+      }),
+    ]);
   }
 
   async function submit(values: ContentFormValues) {
@@ -230,7 +253,12 @@ export function CountryFormPage({ id }: { id?: string }) {
       router.replace("/admin/countries");
     } catch (error) {
       if (error instanceof StaleContentSessionError) return;
-      const fieldErrors = getApiFieldErrors(error);
+      const fieldErrors = getArabicApiFieldErrors(error, {
+        imageUrl: "يرجى إدخال رابط صالح للصورة.",
+        imageAltAr: "يرجى إدخال النص البديل للصورة.",
+        overviewImageUrl: "يرجى إدخال رابط صالح لصورة النظرة العامة.",
+        overviewImageAltAr: "يرجى إدخال النص البديل لصورة النظرة العامة.",
+      });
       const flatFieldErrors: Record<string, string> = {};
       for (const [name, messages] of Object.entries(fieldErrors)) {
         const msg = messages[0] ?? "قيمة غير صالحة.";
@@ -239,15 +267,17 @@ export function CountryFormPage({ id }: { id?: string }) {
       }
       const normalized = normalizeApiError(error);
       if (normalized.kind !== "cancelled") {
-        setSubmitError(
-          error instanceof Error && error.message === "لا توجد تغييرات للحفظ."
-            ? error.message
-            : normalized.kind === "network"
-              ? "تعذّر الاتصال بالخادم. لم تُفقد بيانات النموذج."
-              : "تعذّر حفظ بيانات الدولة. راجع الحقول المطلوبة ثم حاول مرة أخرى.",
-        );
         if (Object.keys(flatFieldErrors).length) {
           focusFirstInvalid(flatFieldErrors);
+        } else {
+          setSubmitError(
+            error instanceof Error && error.message === "لا توجد تغييرات للحفظ."
+              ? error.message
+              : arabicApiErrorMessage(error, {
+                  notFoundMessage: "تعذّر العثور على الدولة المطلوبة. حدّث الصفحة قبل إعادة الحفظ.",
+                  fallbackMessage: "تعذّر حفظ بيانات الدولة. لم تُفقد بيانات النموذج؛ حاول مرة أخرى.",
+                }) ?? "تعذّر حفظ بيانات الدولة. لم تُفقد بيانات النموذج؛ حاول مرة أخرى.",
+          );
         }
       }
     } finally {
@@ -313,7 +343,7 @@ export function CountryFormPage({ id }: { id?: string }) {
         </Link>
       </header>
 
-      {/* Simplified 4-Group Desktop Section Jump Bar */}
+      {/* Desktop section jump bar */}
       <nav
         aria-label="أقسام نموذج الدولة"
         className="hidden items-center gap-1 rounded-xl border border-[var(--line)] bg-white p-1.5 shadow-[var(--shadow-card)] lg:flex"
@@ -330,14 +360,6 @@ export function CountryFormPage({ id }: { id?: string }) {
             <span>{anchor.label}</span>
           </a>
         ))}
-        {isEditMode ? (
-          <a
-            href="#content-details"
-            className="mr-auto inline-flex items-center rounded-lg px-3 py-1.5 text-[13px] font-semibold text-[var(--gold-dark)] transition-colors hover:bg-[var(--gold-soft)]/50"
-          >
-            دليل الدراسة ↓
-          </a>
-        ) : null}
       </nav>
 
       <form
@@ -357,7 +379,7 @@ export function CountryFormPage({ id }: { id?: string }) {
           <SectionHeader
             step="01"
             title="المعلومات الأساسية"
-            description="اسم الدولة والمقدمة المختصرة والنظرة العامة التي تظهر للطلبة في صفحة الوجهة."
+            // description="اسم الدولة والمقدمة المختصرة والنظرة العامة التي تظهر للطلبة في صفحة ال وجهة."
           />
 
           <div className="space-y-4">
@@ -438,10 +460,11 @@ export function CountryFormPage({ id }: { id?: string }) {
                       clearErrors("slug");
                     }}
                     aria-invalid={Boolean(errors.slug?.message)}
-                    className="mt-2 min-h-11 w-full rounded-xl border border-[var(--line)] bg-white px-3.5 py-2 text-left font-mono text-base text-[var(--navy)] focus:border-[var(--gold)] focus:outline-none"
+                    aria-describedby={errors.slug?.message ? "countries-slug-error" : undefined}
+                    className="mt-2 min-h-11 w-full rounded-xl border border-[var(--line)] bg-white px-3.5 py-2 text-left font-mono text-base text-[var(--navy)] focus:border-[var(--gold)] focus:outline-none aria-[invalid=true]:border-red-600 aria-[invalid=true]:focus:border-red-600"
                   />
                   {errors.slug?.message ? (
-                    <p role="alert" className="mt-1.5 text-[13px] font-medium text-red-700">
+                    <p id="countries-slug-error" role="alert" className="mt-1.5 text-[13px] font-medium text-red-700">
                       {errors.slug.message}
                     </p>
                   ) : null}
@@ -471,12 +494,12 @@ export function CountryFormPage({ id }: { id?: string }) {
                 className={textareaBaseClass}
                 {...introArReg}
               />
-              <p
+              {/* <p
                 id="countries-introductionAr-hint"
                 className="mt-1 text-[14px] leading-6 text-[var(--muted)]"
               >
                 يظهر أسفل اسم الدولة مباشرة وفي بطاقة الوجهات.
-              </p>
+              </p> */}
               {errors.introductionAr?.message ? (
                 <p
                   id="countries-introductionAr-error"
@@ -508,9 +531,9 @@ export function CountryFormPage({ id }: { id?: string }) {
                 className={textareaBaseClass}
                 {...register("detailsAr")}
               />
-              <p id="countries-detailsAr-hint" className="mt-1 text-[14px] leading-6 text-[var(--muted)]">
+              {/* <p id="countries-detailsAr-hint" className="mt-1 text-[14px] leading-6 text-[var(--muted)]">
                 النص التعريفي الرئيسي لبيئة التعليم الجامعي في الدولة على الموقع العام.
-              </p>
+              </p> */}
               {errors.detailsAr?.message ? (
                 <p
                   id="countries-detailsAr-error"
@@ -524,49 +547,50 @@ export function CountryFormPage({ id }: { id?: string }) {
           </div>
         </section>
 
-        {/* Group 02: المحتوى والدليل */}
+        {/* Group 02: معلومات مهمة للطلاب */}
         <section
-          id="country-group-content"
+          id="country-group-student-facts"
           className="scroll-mt-24 space-y-4 rounded-2xl border border-[var(--line)] bg-white p-4 shadow-[var(--shadow-card)] sm:p-5"
         >
           <SectionHeader
             step="02"
-            title="المحتوى والدليل"
-            description="ملخصات لغة التدريس والقبول ومواعيد التقديم وتكاليف الدراسة والمعيشة."
+            title="معلومات مهمة للطلاب"
+            description="ملخصات قصيرة تظهر للطالب في بطاقات «معلومات مهمة للطلاب» على صفحة الدولة العامة."
           />
 
-          <div className="space-y-4">
+          <div className="grid gap-4 md:grid-cols-2">
             <div>
               <label
                 htmlFor="countries-studyLanguageAr"
                 className="block text-[14px] sm:text-[15px] font-semibold text-[var(--navy)]"
               >
-                لغة الدراسة والمعلومات الأساسية للطلاب
+                لغة الدراسة
               </label>
               <textarea
                 id="countries-studyLanguageAr"
                 dir="rtl"
-                rows={2}
+                rows={3}
                 maxLength={20000}
                 placeholder="مثال: الدراسة بالإنجليزية واللغة المحلية مع توفر سنة تحضيرية للغة."
                 aria-invalid={Boolean(errors.studyLanguageAr?.message)}
+                aria-describedby={errors.studyLanguageAr?.message ? "countries-studyLanguageAr-error" : undefined}
                 className={textareaBaseClass}
                 {...register("studyLanguageAr")}
               />
               {errors.studyLanguageAr?.message ? (
-                <p role="alert" className="mt-1 text-[13px] font-medium text-red-700">
+                <p id="countries-studyLanguageAr-error" role="alert" className="mt-1 text-[13px] font-medium text-red-700">
                   {errors.studyLanguageAr.message}
                 </p>
               ) : null}
             </div>
 
-            <div className="grid gap-4 md:grid-cols-2">
+            <>
               <div>
                 <label
                   htmlFor="countries-admissionSummaryAr"
                   className="block text-[14px] sm:text-[15px] font-semibold text-[var(--navy)]"
                 >
-                  ملخص شروط القبول والوثائق
+                  متطلبات القبول
                 </label>
                 <textarea
                   id="countries-admissionSummaryAr"
@@ -575,11 +599,12 @@ export function CountryFormPage({ id }: { id?: string }) {
                   maxLength={20000}
                   placeholder="مثال: شهادة الثانوية العامة أو البكالوريوس مترجمة ومصدقة، كشف الدرجات، صورة جواز السفر، وشهادة اللغة إن وجدت."
                   aria-invalid={Boolean(errors.admissionSummaryAr?.message)}
+                  aria-describedby={errors.admissionSummaryAr?.message ? "countries-admissionSummaryAr-error" : undefined}
                   className={textareaBaseClass}
                   {...register("admissionSummaryAr")}
                 />
                 {errors.admissionSummaryAr?.message ? (
-                  <p role="alert" className="mt-1 text-[13px] font-medium text-red-700">
+                  <p id="countries-admissionSummaryAr-error" role="alert" className="mt-1 text-[13px] font-medium text-red-700">
                     {errors.admissionSummaryAr.message}
                   </p>
                 ) : null}
@@ -590,7 +615,7 @@ export function CountryFormPage({ id }: { id?: string }) {
                   htmlFor="countries-applicationDatesSummaryAr"
                   className="block text-[14px] sm:text-[15px] font-semibold text-[var(--navy)]"
                 >
-                  مواعيد التقديم المتاحة
+                  مواعيد التقديم
                 </label>
                 <textarea
                   id="countries-applicationDatesSummaryAr"
@@ -599,23 +624,24 @@ export function CountryFormPage({ id }: { id?: string }) {
                   maxLength={20000}
                   placeholder="مثال: يفتح باب التقديم للفصل الدراسي الأول من مارس حتى أغسطس، وللفصل الثاني من أكتوبر حتى يناير."
                   aria-invalid={Boolean(errors.applicationDatesSummaryAr?.message)}
+                  aria-describedby={errors.applicationDatesSummaryAr?.message ? "countries-applicationDatesSummaryAr-error" : undefined}
                   className={textareaBaseClass}
                   {...register("applicationDatesSummaryAr")}
                 />
                 {errors.applicationDatesSummaryAr?.message ? (
-                  <p role="alert" className="mt-1 text-[13px] font-medium text-red-700">
+                  <p id="countries-applicationDatesSummaryAr-error" role="alert" className="mt-1 text-[13px] font-medium text-red-700">
                     {errors.applicationDatesSummaryAr.message}
                   </p>
                 ) : null}
               </div>
-            </div>
+            </>
 
             <div>
               <label
                 htmlFor="countries-tuitionSummaryAr"
                 className="block text-[14px] sm:text-[15px] font-semibold text-[var(--navy)]"
               >
-                ملخص الرسوم الدراسية وتكاليف المعيشة
+                التكاليف الدراسية
               </label>
               <textarea
                 id="countries-tuitionSummaryAr"
@@ -624,56 +650,74 @@ export function CountryFormPage({ id }: { id?: string }) {
                 maxLength={20000}
                 placeholder="مثال: الرسوم السنوية 600–2,500 دولار والمعيشة الشهرية نحو 400–650 دولارًا."
                 aria-invalid={Boolean(errors.tuitionSummaryAr?.message)}
+                aria-describedby={errors.tuitionSummaryAr?.message ? "countries-tuitionSummaryAr-error" : undefined}
                 className={textareaBaseClass}
                 {...register("tuitionSummaryAr")}
               />
               {errors.tuitionSummaryAr?.message ? (
-                <p role="alert" className="mt-1 text-[13px] font-medium text-red-700">
+                <p id="countries-tuitionSummaryAr-error" role="alert" className="mt-1 text-[13px] font-medium text-red-700">
                   {errors.tuitionSummaryAr.message}
                 </p>
               ) : null}
             </div>
 
-            <div className="flex flex-col gap-2.5 rounded-xl border border-[var(--line)] bg-[var(--surface-subtle)] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-start gap-2.5">
-                <InfoIcon className="mt-0.5 size-4 shrink-0 text-[var(--gold-dark)]" />
-                <p className="text-[14px] leading-6 text-[var(--navy)]">
-                  <span className="font-semibold">نظام الدراسة والتخصصات: </span>
-                  <span className="text-[var(--muted)]">
-                    {isEditMode
-                      ? "تُدار عناصر الدليل ومزاياه كبنود مرتبة في قسم «دليل الدراسة» أسفل الصفحة."
-                      : "يمكنك إضافة خطوات ومزايا دليل الدراسة بعد حفظ الدولة ثم فتحها من القائمة."}
-                  </span>
-                </p>
-              </div>
-              {isEditMode ? (
-                <a
-                  href="#content-details"
-                  className="inline-flex h-9 shrink-0 items-center justify-center rounded-lg border border-[var(--navy)] bg-white px-3 text-[13px] font-bold text-[var(--navy)] transition-colors hover:bg-slate-50 whitespace-nowrap"
-                >
-                  إدارة دليل الدراسة ↓
-                </a>
-              ) : null}
-            </div>
           </div>
         </section>
 
-        {/* Group 03: الصور والمعلومات */}
+        {/* Group 03: دليل الدراسة التفصيلي */}
+        <section
+          id="country-group-study-guide"
+          className="scroll-mt-24 space-y-4 rounded-2xl border border-[var(--line)] bg-white p-4 shadow-[var(--shadow-card)] sm:p-5"
+        >
+          <SectionHeader
+            step="03"
+            title="دليل الدراسة التفصيلي"
+            description="تُحفظ الأقسام الثلاثة مع الدولة نفسها وتظهر بالترتيب نفسه على صفحة الدولة العامة."
+          />
+          <div className="grid gap-4">
+            {studyGuideSections.map((section, index) => {
+              const fieldName = `studyGuideSections.${index}.contentAr` as const;
+              const fieldError = (formState.errors.studyGuideSections as unknown as Array<{ contentAr?: { message?: string } }> | undefined)?.[index]?.contentAr?.message;
+              return (
+                <div key={section.section} className="rounded-xl border border-[var(--line)] bg-[var(--surface-subtle)] p-3.5 sm:p-4">
+                  <label htmlFor={`countries-studyGuide-${index}`} className="block text-[15px] font-semibold text-[var(--navy)]">
+                    {section.title}
+                  </label>
+                  <p className="mt-1 text-[13px] leading-6 text-[var(--muted)]">{section.helper}</p>
+                  <textarea
+                    id={`countries-studyGuide-${index}`}
+                    dir="rtl"
+                    rows={4}
+                    maxLength={20000}
+                    aria-invalid={Boolean(fieldError)}
+                    aria-describedby={fieldError ? `countries-studyGuide-${index}-error` : undefined}
+                    className={textareaBaseClass}
+                    {...register(fieldName)}
+                  />
+                  {fieldError ? <p id={`countries-studyGuide-${index}-error`} role="alert" className="mt-1.5 text-[13px] font-medium text-red-700">{fieldError}</p> : null}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Group 04: الصور والمعلومات */}
         <section
           id="country-group-media"
           className="scroll-mt-24 space-y-4 rounded-2xl border border-[var(--line)] bg-white p-4 shadow-[var(--shadow-card)] sm:p-5"
         >
           <SectionHeader
-            step="03"
+            step="04"
             title="الصور والمعلومات"
-            description="صورة الغلاف وصورة النظرة العامة مع النص البديل المناسب بالعربية."
+            // description="صورة الغلاف وصورة النظرة العامة مع النص البديل المناسب بالعربية."
           />
 
           <div className="grid gap-4 lg:grid-cols-2">
             <CountryImageCard
               manualUrlAvailable={false}
               title="صورة غلاف الدولة"
-              description="الصورة الرئيسية لبطاقة الدولة وأعلى صفحة الوجهة (نسبة أفقية واضحة)."
+              description=""
+              // description="الصورة الرئيسية لبطاقة الدولة وأعلى صفحة الوجهة (نسبة أفقية واضحة)."
               urlFieldId="countries-imageUrl"
               altFieldId="countries-imageAltAr"
               urlValue={typeof watchedImageUrl === "string" ? watchedImageUrl : ""}
@@ -723,15 +767,15 @@ export function CountryFormPage({ id }: { id?: string }) {
           </div>
         </section>
 
-        {/* Group 04: النشر والإعدادات */}
+        {/* Group 05: النشر والإعدادات */}
         <section
           id="country-group-publishing"
           className="scroll-mt-24 space-y-4 rounded-2xl border border-[var(--line)] bg-white p-4 shadow-[var(--shadow-card)] sm:p-5"
         >
           <SectionHeader
-            step="04"
+            step="05"
             title="النشر والإعدادات"
-            description="التحكم في حالة النشر والتمييز على الموقع العام."
+            // description="التحكم في حالة النشر والتمييز على الموقع العام."
           />
 
           <div className="grid gap-4 md:grid-cols-2 md:items-start">
@@ -762,16 +806,16 @@ export function CountryFormPage({ id }: { id?: string }) {
                 </select>
                 <ChevronDownIcon className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-[var(--muted)]" />
               </div>
-              <p className="mt-1.5 text-[14px] leading-6 text-[var(--muted)]">
+              {/* <p className="mt-1.5 text-[14px] leading-6 text-[var(--muted)]">
                 «مسودة» تحفظ داخليًا فقط، و«منشور» تظهر الوجهة للزوار.
-              </p>
+              </p> */}
             </div>
 
             <div className="md:pt-7">
               <SwitchToggle
                 id="countries-featured"
                 label="إظهار كدولة مميزة"
-                description="تبرز هذه الدولة في الصفحة الرئيسية وقائمة الوجهات المقترحة."
+                // description="تبرز هذه الدولة في الصفحة الرئيسية وقائمة الوجهات المقترحة."
                 checked={Boolean(watchedFeatured)}
                 showStarIcon
                 onChange={(checked) =>
@@ -842,9 +886,6 @@ export function CountryFormPage({ id }: { id?: string }) {
           </div>
         </section>
       ) : null}
-
-      {/* Edit Mode: Study Guide Detail Collection Manager */}
-      {id ? <DetailCollectionManager resource="countries" parentId={id} /> : null}
 
       {/* Mobile Sticky Action Bar */}
       <div

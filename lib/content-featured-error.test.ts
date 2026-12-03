@@ -31,5 +31,5 @@ test("featured update failures allow only a bounded Arabic Backend message", () 
 
 test("featured update network failures have a safe connection message", () => {
   const error = { isAxiosError: true, message: "timeout of 10000ms exceeded", request: {} };
-  assert.equal(featuredUpdateErrorMessage(error), "تعذر الاتصال بالخادم. تحقق من الشبكة ثم أعد المحاولة.");
+  assert.equal(featuredUpdateErrorMessage(error), "استغرق الطلب وقتًا أطول من المتوقع.");
 });

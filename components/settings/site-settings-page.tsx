@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { z } from "zod";
-import { getApiFieldErrors, normalizeApiError } from "@/lib/api-client/error";
+import { arabicApiErrorMessage, getArabicApiFieldErrors, normalizeApiError } from "@/lib/api-client/error";
 import { useSiteSettingsQuery } from "@/hook/queries/use-site-settings-query";
 import {
   canEditSiteSettings,
@@ -132,7 +132,7 @@ function SettingsEditor({
           } else {
             setErrors(
               Object.fromEntries(
-                Object.entries(getApiFieldErrors(error)).map(([key, messages]) => [
+                Object.entries(getArabicApiFieldErrors(error)).map(([key, messages]) => [
                   key,
                   messages[0],
                 ]),
@@ -140,13 +140,10 @@ function SettingsEditor({
             );
             const normalized = normalizeApiError(error);
             if (normalized.kind !== "cancelled") {
-              setMessage(
-                normalized.status === 403
-                  ? "رفض الخادم الحفظ: يلزم دور SUPER_ADMIN وأصل موثوق. لم تُفقد التعديلات."
-                  : normalized.status === 401
-                    ? "تعذّر حفظ الإعدادات بسبب انتهاء صلاحية الجلسة."
-                    : "تعذّر حفظ الإعدادات. احتُفظ بالتعديلات دون إعادة الطلب تلقائيًا.",
-              );
+              setMessage(arabicApiErrorMessage(error, {
+                notFoundMessage: "تعذّر العثور على إعدادات الموقع المطلوبة. حدّث الصفحة ثم حاول مجددًا.",
+                fallbackMessage: "تعذّر حفظ الإعدادات. احتُفظ بالتعديلات دون إعادة الطلب تلقائيًا.",
+              }) ?? "تعذّر حفظ الإعدادات. احتُفظ بالتعديلات دون إعادة الطلب تلقائيًا.");
             }
           }
         }

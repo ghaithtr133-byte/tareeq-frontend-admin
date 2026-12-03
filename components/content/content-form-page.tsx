@@ -24,18 +24,16 @@ import {
   type ArticleContentSuggestionField,
   type ArticleOptimizationInput,
 } from "@/lib/article-ai-suggestions";
-import { getApiFieldErrors, normalizeApiError } from "@/lib/api-client/error";
+import { getArabicApiFieldErrors, normalizeApiError } from "@/lib/api-client/error";
 import {
   ArticleContentSuggestionPreview,
 } from "@/components/content/article-ai-suggestions";
 import { ContentHardDeleteDialog } from "@/components/content/content-hard-delete-dialog";
 import { ArticleScholarships } from "@/components/content/article-scholarships";
 import { DetailCollectionManager } from "@/components/content/detail-collection-manager";
-import {
-  ScholarshipOptionsModal,
-  useScholarshipOptionCatalog,
-  type ScholarshipOptionKind,
-} from "@/components/content/scholarship-options-modal";
+import { ScholarshipOptionsModal } from "@/components/content/scholarship-options-modal";
+import { useScholarshipOptionCatalog } from "@/hook/queries/use-scholarship-option-queries";
+import type { ScholarshipOptionKind } from "@/lib/api-client/scholarship-options";
 import { DirectorySelector } from "@/components/universities/controls";
 import { ImageUpload } from "@/components/media/image-upload";
 import { SearchableSelect } from "@/components/ui/searchable-select";
@@ -63,10 +61,11 @@ import {
 import { articleSlugFallback } from "@/lib/article-slug";
 import { StaleContentSessionError } from "@/lib/content-session";
 import { contentErrorFieldName, contentSaveErrorMessage } from "@/lib/content-save-feedback";
+import { focusFirstInvalidField } from "@/lib/form-error-navigation";
 import { useAdminAccess } from "@/providers/admin-access-provider";
 
 const inputClass =
-  "mt-1.5 min-h-10 w-full rounded-lg border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] placeholder:text-[var(--muted)]/75 hover:border-[var(--line-strong)] focus:border-[var(--gold)] focus:outline-none";
+  "mt-1.5 min-h-10 w-full rounded-lg border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] placeholder:text-[var(--muted)]/75 hover:border-[var(--line-strong)] focus:border-[var(--gold)] focus:outline-none aria-[invalid=true]:border-red-600 aria-[invalid=true]:focus:border-red-600";
 
 function SaveErrorMessage({ message }: { message?: string }) {
   if (!message) return null;
@@ -162,19 +161,19 @@ const RESOURCE_SECTIONS: Record<AdminContentResource, FormSectionGroup[]> = {
     {
       id: "identity",
       title: "المعلومات الأساسية",
-      description: "الاسم الرسمي ونوع الجامعة وموقعها الجغرافي.",
+      // description: "الاسم الرسمي ونوع الجامعة وموقعها الجغرافي.",
       fieldNames: ["nameAr", "officialName", "universityType", "countryId", "cityId", "cityAr"],
     },
     {
       id: "overview",
       title: "نظرة عامة عن الجامعة",
-      description: "المحتوى التعريفي والموقع الرسمي المعتمد.",
+      // description: "المحتوى التعريفي والموقع الرسمي المعتمد.",
       fieldNames: ["summaryAr", "overviewAr", "officialWebsite"],
     },
     {
       id: "media",
       title: "الشعار وصورة الغلاف",
-      description: "رفع ومعاينة شعار الجامعة وصورة الحرم الجامعي.",
+      // description: "رفع ومعاينة شعار الجامعة وصورة الحرم الجامعي.",
       fieldNames: ["logoUrl", "logoAltAr", "imageUrl", "imageAltAr"],
       mediaBlocks: ["university-logo", "primary"],
     },
@@ -584,12 +583,9 @@ export function ContentFormPage({
       for (const [name, message] of Object.entries(validation)) {
         setError(name, { type: "validate", message });
       }
-      const firstField = Object.keys(validation)[0];
-      window.requestAnimationFrame(() => {
-        const field = document.getElementById(`${resource}-${firstField}`);
-        field?.scrollIntoView({ block: "center", behavior: "smooth" });
-        field?.focus();
-      });
+      focusFirstInvalidField(
+        Object.keys(validation).map((field) => `${resource}-${contentErrorFieldName(field)}`),
+      );
       return;
     }
     const baseline = detail.data
@@ -672,7 +668,14 @@ export function ContentFormPage({
       router.replace(`/admin/${resource}`);
     } catch (error) {
       if (error instanceof StaleContentSessionError) return;
-      const fieldErrors = getApiFieldErrors(error);
+      const fieldErrors = getArabicApiFieldErrors(error, {
+        imageUrl: "يرجى إدخال رابط صالح للصورة.",
+        imageAltAr: "يرجى إدخال النص البديل للصورة.",
+        logoUrl: "يرجى إدخال رابط صالح للشعار.",
+        logoAltAr: "يرجى إدخال النص البديل للشعار.",
+        coverImageUrl: "يرجى إدخال رابط صالح لصورة الغلاف.",
+        coverImageAltAr: "يرجى إدخال النص البديل لصورة الغلاف.",
+      });
       const displayFieldErrors: Record<string, string[]> = {};
       for (const [name, messages] of Object.entries(fieldErrors)) {
         const field = contentErrorFieldName(name);
@@ -689,14 +692,9 @@ export function ContentFormPage({
           setSaveConflict({ values: { ...values }, code });
         }
         setSubmitError(contentSaveErrorMessage(error, displayFieldErrors));
-        const firstField = Object.keys(displayFieldErrors)[0];
-        window.requestAnimationFrame(() => {
-          const field = firstField
-            ? document.getElementById(`${resource}-${firstField}`)
-            : undefined;
-          field?.scrollIntoView({ block: "center", behavior: "smooth" });
-          field?.focus();
-        });
+        focusFirstInvalidField(
+          Object.keys(displayFieldErrors).map((field) => `${resource}-${field}`),
+        );
       }
     } finally {
       submissionRef.current = false;
@@ -731,17 +729,21 @@ export function ContentFormPage({
 
   const studyLevelSelectOptions = useMemo(() => {
     const current = typeof watchedStudyLevel === "string" ? watchedStudyLevel.trim() : "";
-    const merged = [...studyLevelCatalog.options];
-    if (current && !merged.includes(current)) merged.unshift(current);
-    return merged.map((item) => ({ value: item, label: item }));
-  }, [studyLevelCatalog.options, watchedStudyLevel]);
+    const merged = studyLevelCatalog.data?.items ?? [];
+    return [
+      ...(current && !merged.some((item) => item.code === current) ? [{ value: current, label: current }] : []),
+      ...merged.filter((item) => item.isActive).map((item) => ({ value: item.code, label: item.nameAr })),
+    ];
+  }, [studyLevelCatalog.data?.items, watchedStudyLevel]);
 
   const fundingTypeSelectOptions = useMemo(() => {
     const current = typeof watchedFundingType === "string" ? watchedFundingType.trim() : "";
-    const merged = [...fundingTypeCatalog.options];
-    if (current && !merged.includes(current)) merged.unshift(current);
-    return merged.map((item) => ({ value: item, label: item }));
-  }, [fundingTypeCatalog.options, watchedFundingType]);
+    const merged = fundingTypeCatalog.data?.items ?? [];
+    return [
+      ...(current && !merged.some((item) => item.code === current) ? [{ value: current, label: current }] : []),
+      ...merged.filter((item) => item.isActive).map((item) => ({ value: item.code, label: item.nameAr })),
+    ];
+  }, [fundingTypeCatalog.data?.items, watchedFundingType]);
 
   if (id && detail.isPending) return <LoadingState />;
   if (id && detail.isError)
@@ -834,7 +836,7 @@ export function ContentFormPage({
           <SwitchToggle
             id={fieldId}
             label={field.label}
-            description="تفعيل هذا الخيار يبرز المحتوى في الواجهة العامة وقوائم المميزة."
+            // description="تفعيل هذا الخيار يبرز المحتوى في الواجهة العامة وقوائم المميزة."
             checked={Boolean(watchedFeatured)}
             showStarIcon
             onChange={(checked) => setValue(field.name, checked, { shouldDirty: true })}
@@ -964,7 +966,7 @@ export function ContentFormPage({
           <div className="relative mt-1.5">
             <select
               {...common}
-              className="min-h-10 w-full appearance-none rounded-lg border border-[var(--line)] bg-white py-2 pr-3 pl-9 text-sm text-[var(--navy)] hover:border-[var(--line-strong)] focus:border-[var(--gold)] focus:outline-none"
+              className="min-h-10 w-full appearance-none rounded-lg border border-[var(--line)] bg-white py-2 pr-3 pl-9 text-sm text-[var(--navy)] hover:border-[var(--line-strong)] focus:border-[var(--gold)] focus:outline-none aria-[invalid=true]:border-red-600 aria-[invalid=true]:focus:border-red-600"
               {...register(field.name)}
             >
               {field.options?.map((option) => (
@@ -1148,6 +1150,8 @@ export function ContentFormPage({
                       resource="universities"
                       label="رفع شعار الجامعة"
                       manualUrlAvailable={false}
+                      inputId="universities-logoUrl"
+                      error={errors.logoUrl?.message}
                       disabled={isPending}
                       onUploaded={(url) =>
                         setValue("logoUrl", url, { shouldDirty: true })
@@ -1183,6 +1187,8 @@ export function ContentFormPage({
                             : "رفع صورة جديدة"
                       }
                       manualUrlAvailable={resource !== "universities" && resource !== "articles"}
+                      inputId={`${resource}-${imageField}`}
+                      error={errors[imageField]?.message}
                       disabled={isPending}
                       onUploaded={(url) =>
                         setValue(imageField, url, { shouldDirty: true })
@@ -1296,21 +1302,6 @@ export function ContentFormPage({
           kind={optionsModalKind}
           open={Boolean(optionsModalKind)}
           onClose={() => setOptionsModalKind(null)}
-          options={
-            optionsModalKind === "studyLevel"
-              ? studyLevelCatalog.options
-              : fundingTypeCatalog.options
-          }
-          onUpdateOptions={
-            optionsModalKind === "studyLevel"
-              ? studyLevelCatalog.updateOptions
-              : fundingTypeCatalog.updateOptions
-          }
-          onResetDefaults={
-            optionsModalKind === "studyLevel"
-              ? studyLevelCatalog.resetDefaults
-              : fundingTypeCatalog.resetDefaults
-          }
           currentValue={
             optionsModalKind === "studyLevel"
               ? relationshipValue(watchedStudyLevel)

@@ -16,7 +16,7 @@ import type {
 import { EmptyState, ErrorState } from "@/components/dashboard/states";
 import { StatusBadge } from "@/components/content/status-badge";
 import { DirectorySlugSelect } from "@/components/content/directory-slug-select";
-import { useScholarshipOptionCatalog } from "@/components/content/scholarship-options-modal";
+import { useScholarshipOptionCatalog } from "@/hook/queries/use-scholarship-option-queries";
 import { DebouncedSearchBar } from "@/components/ui/debounced-search-bar";
 import { NumberedPagination } from "@/components/ui/numbered-pagination";
 import { activateRecordNavigation } from "@/components/ui/record-navigation";
@@ -321,18 +321,24 @@ export function ContentListPage({
   );
 
   const studyLevelFilterOptions = useMemo(() => {
-    const merged = [...studyLevelCatalog.options];
+    const merged = studyLevelCatalog.data?.items ?? [];
     const current = filterValues.studyLevel ? String(filterValues.studyLevel) : "";
-    if (current && !merged.includes(current)) merged.unshift(current);
-    return merged.map((val) => ({ value: val, label: val }));
-  }, [studyLevelCatalog.options, filterValues.studyLevel]);
+    const currentOption = merged.find((option) => option.code === current);
+    return [
+      ...(current && !currentOption ? [{ value: current, label: current }] : []),
+      ...merged.filter((option) => option.isActive).map((option) => ({ value: option.code, label: option.nameAr })),
+    ];
+  }, [studyLevelCatalog.data?.items, filterValues.studyLevel]);
 
   const fundingTypeFilterOptions = useMemo(() => {
-    const merged = [...fundingTypeCatalog.options];
+    const merged = fundingTypeCatalog.data?.items ?? [];
     const current = filterValues.fundingType ? String(filterValues.fundingType) : "";
-    if (current && !merged.includes(current)) merged.unshift(current);
-    return merged.map((val) => ({ value: val, label: val }));
-  }, [fundingTypeCatalog.options, filterValues.fundingType]);
+    const currentOption = merged.find((option) => option.code === current);
+    return [
+      ...(current && !currentOption ? [{ value: current, label: current }] : []),
+      ...merged.filter((option) => option.isActive).map((option) => ({ value: option.code, label: option.nameAr })),
+    ];
+  }, [fundingTypeCatalog.data?.items, filterValues.fundingType]);
 
   const programStudyLevelOptions = useMemo(
     () =>

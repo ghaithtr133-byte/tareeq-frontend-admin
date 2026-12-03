@@ -7,6 +7,21 @@ export type PublicationStatus = "DRAFT" | "PUBLISHED" | "ARCHIVED";
 export type ScholarshipApplicationStatus = "OPEN" | "CLOSED";
 export type ArticleBlockType = "paragraph" | "heading2" | "heading3" | "bulleted-list" | "numbered-list" | "quote";
 export type AdminContentResource = "countries" | "universities" | "scholarships" | "services" | "articles";
+export const countryStudyGuideSectionKeys = ["ACADEMIC_SYSTEM", "ADMISSION_DOCUMENTS", "COSTS_STUDENT_LIFE"] as const;
+export type CountryStudyGuideSectionKey = typeof countryStudyGuideSectionKeys[number];
+
+export interface CountryStudyGuideSection {
+  id: string;
+  section: CountryStudyGuideSectionKey | null;
+  titleAr: string;
+  bodyAr: string;
+  displayOrder: number;
+}
+
+export interface CountryStudyGuideSectionInput {
+  section: CountryStudyGuideSectionKey;
+  contentAr: string | null;
+}
 
 export interface ArticleRichTextBlock {
   type: ArticleBlockType;
@@ -28,6 +43,7 @@ export interface Country {
   tuitionSummaryAr?: string | null;
   admissionSummaryAr?: string | null;
   applicationDatesSummaryAr?: string | null;
+  studyGuideSections?: CountryStudyGuideSection[];
   id: string;
   slug: string;
   featured: boolean;
@@ -104,6 +120,7 @@ export interface Scholarship {
   universityId: string | null;
   studyLevel: string;
   fundingType: string;
+  summaryAr: string | null;
   requirementsAr: string;
   requirementsEn: string | null;
   descriptionAr: string;
@@ -221,6 +238,7 @@ export type ArticleHardDeleteConflict = ContentHardDeleteConflict;
 
 export interface CountryInput {
   overviewImageUrl?: string | null; overviewImageAltAr?: string | null; studyLanguageAr?: string | null; tuitionSummaryAr?: string | null; admissionSummaryAr?: string | null; applicationDatesSummaryAr?: string | null;
+  studyGuideSections?: CountryStudyGuideSectionInput[];
   nameAr?: string; nameEn?: string; introductionAr?: string; introductionEn?: string; detailsAr?: string; detailsEn?: string;
   imageUrl?: string; imageAltAr?: string; imageAltEn?: string; slug?: string; featured?: boolean;
   status?: PublicationStatus; seoTitleAr?: string; seoDescriptionAr?: string;
@@ -235,6 +253,7 @@ export interface UniversityInput {
 export interface ScholarshipInput {
   imageUrl?: string; imageAltAr?: string; imageAltEn?: string;
   titleAr?: string; titleEn?: string; countryId?: string | null; universityId?: string | null; studyLevel?: string; fundingType?: string;
+  summaryAr?: string | null;
   requirementsAr?: string; requirementsEn?: string; descriptionAr?: string; descriptionEn?: string; verifiedDeadline?: string | null;
   officialSourceUrl?: string | null; applicationStatus?: ScholarshipApplicationStatus; slug?: string; featured?: boolean;
   status?: PublicationStatus; seoTitleAr?: string; seoDescriptionAr?: string;

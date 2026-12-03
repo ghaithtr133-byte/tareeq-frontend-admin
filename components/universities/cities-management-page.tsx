@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { City } from "@/lib/api-client/university-management";
-import { getApiFieldErrors, normalizeApiError } from "@/lib/api-client/error";
+import { arabicApiErrorMessage, getArabicApiFieldErrors, normalizeApiError } from "@/lib/api-client/error";
 import { useCityDelete, useCityUpdate, useDirectoryCreate } from "@/hook/mutations/use-university-management";
 import { useDirectoryList, useInfiniteDirectoryList } from "@/hook/queries/use-university-management";
 import { useContentSelectors } from "@/hook/queries/use-content-queries";
@@ -160,8 +160,10 @@ export function CitiesManagementPage() {
     if (normalized.status === 409) {
       return "تعذّر الحفظ بسبب تعارض في المدينة أو المعرّف النصي. بقيت بيانات النموذج كما هي؛ راجع الاسم والدولة.";
     }
-    if (normalized.status === 403) return "لا تملك صلاحية تنفيذ هذه العملية.";
-    return action === "delete" ? "تعذّر حذف المدينة. لم تتغير القائمة." : "تعذّر الحفظ. بقيت بيانات النموذج كما هي.";
+    return arabicApiErrorMessage(error, {
+      notFoundMessage: action === "delete" ? "تعذّر العثور على المدينة المطلوبة. حدّث القائمة قبل إعادة الحذف." : "تعذّر العثور على المدينة المطلوبة. حدّث القائمة قبل إعادة الحفظ.",
+      fallbackMessage: action === "delete" ? "تعذّر حذف المدينة. لم تتغير القائمة." : "تعذّر الحفظ. بقيت بيانات النموذج كما هي.",
+    }) ?? (action === "delete" ? "تعذّر حذف المدينة. لم تتغير القائمة." : "تعذّر الحفظ. بقيت بيانات النموذج كما هي.");
   }
 
   async function saveCity(event: React.FormEvent<HTMLFormElement>) {
@@ -201,7 +203,7 @@ export function CitiesManagementPage() {
       finishClose();
     } catch (error) {
       const apiErrors = Object.fromEntries(
-        Object.entries(getApiFieldErrors(error)).flatMap(([field, messages]) =>
+        Object.entries(getArabicApiFieldErrors(error)).flatMap(([field, messages]) =>
           ["nameAr", "nameEn", "countryId"].includes(field) && messages[0] ? [[field, messages[0]]] : [],
         ),
       ) as FormErrors;

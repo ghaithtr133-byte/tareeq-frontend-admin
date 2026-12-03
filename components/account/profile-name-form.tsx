@@ -4,10 +4,11 @@ import Link from "next/link";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
-import { getApiFieldErrors, normalizeApiError } from "@/lib/api-client/error";
+import { arabicApiErrorMessage, getArabicApiFieldErrors } from "@/lib/api-client/error";
 import type { AuthenticatedUser } from "@/lib/api-client/auth";
 import { useProfileNameMutation } from "@/hook/mutations/use-profile-name-mutation";
 import { profileNameUpdateSchema, type ProfileNameUpdate } from "@/lib/profile";
+import { focusFirstInvalidField } from "@/lib/form-error-navigation";
 import { KeyRoundIcon, SpinnerIcon } from "@/components/ui/admin-icons";
 
 export function ProfileNameForm({ user, onClose }: { user: AuthenticatedUser; onClose: () => void }) {
@@ -22,11 +23,12 @@ export function ProfileNameForm({ user, onClose }: { user: AuthenticatedUser; on
     setMessage("");
     try { await mutation.mutateAsync(values); setMessage("تم تحديث الاسم الظاهر بنجاح."); }
     catch (error) {
-      const fields = getApiFieldErrors(error); if (fields.name?.[0]) form.setError("name", { message: fields.name[0] });
-      const status = normalizeApiError(error).status;
-      setMessage(status === 401 ? "انتهت صلاحية الجلسة قبل حفظ الاسم." : status === 403 ? "رفض الخادم حفظ الاسم بسبب حماية الطلب أو الصلاحية." : "تعذّر حفظ الاسم. احتُفظ بالتعديل ولم يُعد الطلب تلقائيًا.");
+      const fields = getArabicApiFieldErrors(error); if (fields.name?.[0]) { form.setError("name", { message: fields.name[0] }); focusFirstInvalidField(["profile-name"]); return; }
+      setMessage(arabicApiErrorMessage(error, {
+        fallbackMessage: "تعذّر حفظ الاسم. احتُفظ بالتعديل ولم يُعد الطلب تلقائيًا.",
+      }) ?? "تعذّر حفظ الاسم. احتُفظ بالتعديل ولم يُعد الطلب تلقائيًا.");
     }
-  })}>
+  }, () => focusFirstInvalidField(["profile-name"]))}>
     <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
       <div><label htmlFor="profile-name" className="block text-sm font-semibold text-[var(--navy)]">الاسم الظاهر</label><input id="profile-name" type="text" autoComplete="name" disabled={mutation.isPending} className="mt-1.5 h-11 w-full rounded-xl border border-[var(--line)] bg-white px-3.5 text-sm text-slate-900 focus:border-[var(--gold)] focus:outline-none disabled:cursor-wait disabled:opacity-60" aria-invalid={Boolean(form.formState.errors.name)} aria-describedby={form.formState.errors.name ? "profile-name-error" : undefined} {...form.register("name")} />{form.formState.errors.name ? <p id="profile-name-error" role="alert" className="mt-1.5 text-xs font-medium text-red-700">{form.formState.errors.name.message}</p> : null}<p className="mt-1.5 text-xs text-[var(--muted)]">يتغير الاسم الظاهر فقط؛ تبقى الجلسة الحالية صالحة.</p></div>
       <div className="grid gap-3 rounded-xl border border-[var(--line)] bg-[var(--background)] p-3.5 text-xs"><div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-3"><span className="shrink-0 text-[var(--muted)]">البريد الإلكتروني</span><span dir="ltr" title={user.email} aria-label={`البريد الإلكتروني: ${user.email}`} className="min-w-0 break-all text-left font-mono font-medium leading-5 text-[var(--navy)]">{user.email}</span></div><div className="flex min-w-0 flex-col gap-1 border-t border-[var(--line)] pt-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3"><span className="shrink-0 text-[var(--muted)]">الصلاحية المعتمدة</span><span dir="ltr" className="font-mono font-semibold text-[var(--navy)]">{user.role}</span></div></div>

@@ -12,7 +12,7 @@ import type {
 } from "@/lib/api-client/content";
 import { ContentHardDeleteDialog } from "@/components/content/content-hard-delete-dialog";
 import { featuredUpdateErrorMessage } from "@/lib/content-featured-error";
-import { useScholarshipOptionCatalog } from "@/components/content/scholarship-options-modal";
+import { useScholarshipOptionCatalog } from "@/hook/queries/use-scholarship-option-queries";
 import { ErrorState } from "@/components/dashboard/states";
 import { DebouncedSearchBar } from "@/components/ui/debounced-search-bar";
 import { NumberedPagination } from "@/components/ui/numbered-pagination";
@@ -42,6 +42,7 @@ import {
 import { useAdminAccess } from "@/providers/admin-access-provider";
 import type { ListSearchParams } from "@/lib/content-filters";
 import { scholarshipOptionDisplayLabel } from "@/lib/scholarship-form-helpers";
+import { scholarshipOptionSelectOptions } from "@/lib/scholarship-option-catalog";
 import {
   SCHOLARSHIP_APPLICATION_STATUS_FILTER_OPTIONS,
   SCHOLARSHIP_SORT_OPTIONS,
@@ -466,28 +467,16 @@ export function ScholarshipsListPage({
   }, [universitySelector.items]);
 
   const studyLevelOptions = useMemo(() => {
-    const merged = [...studyLevelCatalog.options];
     const current = filters.studyLevel?.trim() ?? "";
-    if (current && !merged.includes(current)) {
-      merged.unshift(current);
-    }
-    return merged.map((value) => ({
-      value,
-      label: scholarshipOptionDisplayLabel("studyLevel", value),
-    }));
-  }, [studyLevelCatalog.options, filters.studyLevel]);
+    const catalog = studyLevelCatalog.data?.items ?? [];
+    return scholarshipOptionSelectOptions(catalog, current, Boolean(current), (code) => scholarshipOptionDisplayLabel("studyLevel", code));
+  }, [studyLevelCatalog.data?.items, filters.studyLevel]);
 
   const fundingTypeOptions = useMemo(() => {
-    const merged = [...fundingTypeCatalog.options];
     const current = filters.fundingType?.trim() ?? "";
-    if (current && !merged.includes(current)) {
-      merged.unshift(current);
-    }
-    return merged.map((value) => ({
-      value,
-      label: scholarshipOptionDisplayLabel("fundingType", value),
-    }));
-  }, [fundingTypeCatalog.options, filters.fundingType]);
+    const catalog = fundingTypeCatalog.data?.items ?? [];
+    return scholarshipOptionSelectOptions(catalog, current, Boolean(current), (code) => scholarshipOptionDisplayLabel("fundingType", code));
+  }, [fundingTypeCatalog.data?.items, filters.fundingType]);
 
   const desktopItems = list.data?.items ?? [];
   const mobileItems = useMemo(() => {
@@ -734,13 +723,6 @@ export function ScholarshipsListPage({
               />
             </div>
 
-            {studyLevelCatalog.isDesignOnlyCatalog ||
-            fundingTypeCatalog.isDesignOnlyCatalog ? (
-              <p className="text-xs leading-5 text-[var(--muted)]">
-                تعتمد خيارات المستوى الدراسي ونوع التمويل على القائمة الموحدة
-                المعتمدة حاليًا بانتظار ربط جلب الكتالوج من الخادم في الواجهة.
-              </p>
-            ) : null}
           </div>
         ) : null}
       </div>
@@ -921,11 +903,6 @@ export function ScholarshipsListPage({
               const effectiveAppStatus =
                 scholarship.effectiveApplicationStatus ??
                 scholarship.applicationStatus;
-              const contextParts = [
-                scholarship.country?.nameAr,
-                scholarship.university?.nameAr,
-              ].filter(Boolean);
-
               return (
                 <article
                   key={scholarship.id}

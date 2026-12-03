@@ -1,4 +1,4 @@
-import { normalizeApiError } from "@/lib/api-client/error";
+import { arabicApiErrorMessage, normalizeApiError } from "@/lib/api-client/error";
 import { applicationTypes, submissionSorts, submissionStatuses, type ApplicationListParams, type Submission, type SubmissionResource, type SubmissionStatus, type SubmissionStatusUpdateRequest } from "@/lib/api-client/submissions";
 
 export const submissionLabels = { applications: "طلبات التقديم", inquiries: "الاستفسارات العامة" };
@@ -32,15 +32,11 @@ export function submissionChanges(baseline: Pick<Submission, "status" | "interna
 export function submissionErrorMessage(error: unknown): string {
   const normalized = normalizeApiError(error);
   if (normalized.kind === "cancelled") return "تم إلغاء الطلب.";
-  if (normalized.kind === "network") return "تعذّر الاتصال بالخادم. أعد المحاولة دون مغادرة الصفحة.";
-  switch (normalized.status) {
-    case 400: return "تحقق من الحقول المدخلة ثم أعد المحاولة.";
-    case 401: return "انتهت الجلسة. جارٍ التحقق من تسجيل الدخول.";
-    case 403: return "لا تملك صلاحية إتمام هذا الطلب أو لم يُقبل مصدر الطلب.";
-    case 404: return "لم يتم العثور على السجل المطلوب.";
-    case 415: return "تعذّر إرسال التحديث بصيغة JSON المطلوبة.";
-    default: return "تعذّر إتمام الطلب. أعد المحاولة لاحقًا.";
-  }
+  return arabicApiErrorMessage(error, {
+    notFoundMessage: "لم يتم العثور على السجل المطلوب.",
+    messages: { statuses: { 415: "تعذّر إرسال التحديث بصيغة JSON المطلوبة." } },
+    fallbackMessage: "تعذّر إتمام الطلب. أعد المحاولة لاحقًا.",
+  }) ?? "تعذّر إتمام الطلب. أعد المحاولة لاحقًا.";
 }
 
 /** Only accepts an explicit E.164-style number; never guesses a country code. */

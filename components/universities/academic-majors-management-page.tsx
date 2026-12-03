@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { AcademicMajor } from "@/lib/api-client/university-management";
-import { getApiFieldErrors, normalizeApiError } from "@/lib/api-client/error";
+import { arabicApiErrorMessage, getArabicApiFieldErrors, normalizeApiError } from "@/lib/api-client/error";
 import { useAcademicMajorDelete, useAcademicMajorUpdate, useDirectoryCreate } from "@/hook/mutations/use-university-management";
 import { useDirectoryList, useInfiniteDirectoryList } from "@/hook/queries/use-university-management";
 import { useAdminAccess } from "@/providers/admin-access-provider";
@@ -100,8 +100,10 @@ export function AcademicMajorsManagementPage() {
     const normalized = normalizeApiError(error);
     if (normalized.status === 409 && action === "delete") return "لا يمكن حذف هذا التخصص لأنه مرتبط ببرامج جامعية. لم تتغير البرامج المرتبطة.";
     if (normalized.status === 409) return "هذا التخصص موجود مسبقاً. بقيت بيانات النموذج كما هي.";
-    if (normalized.status === 403) return "لا تملك صلاحية تنفيذ هذه العملية.";
-    return action === "delete" ? "تعذّر حذف التخصص. لم تتغير القائمة." : "تعذّر الحفظ. بقيت بيانات النموذج كما هي.";
+    return arabicApiErrorMessage(error, {
+      notFoundMessage: action === "delete" ? "تعذّر العثور على التخصص المطلوب. حدّث القائمة قبل إعادة الحذف." : "تعذّر العثور على التخصص المطلوب. حدّث القائمة قبل إعادة الحفظ.",
+      fallbackMessage: action === "delete" ? "تعذّر حذف التخصص. لم تتغير القائمة." : "تعذّر الحفظ. بقيت بيانات النموذج كما هي.",
+    }) ?? (action === "delete" ? "تعذّر حذف التخصص. لم تتغير القائمة." : "تعذّر الحفظ. بقيت بيانات النموذج كما هي.");
   }
   async function saveMajor(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (!editor) return; setSubmitError("");
@@ -117,7 +119,7 @@ export function AcademicMajorsManagementPage() {
       else { await update.mutateAsync({ id: editor.major.id, input: academicMajorPatchPayload(values, editor.major) }); setNotice("تم تحديث التخصص بنجاح."); }
       finishClose();
     } catch (error) {
-      const apiErrors = Object.fromEntries(Object.entries(getApiFieldErrors(error)).flatMap(([field, messages]) => ["nameAr", "nameEn"].includes(field) && messages[0] ? [[field, messages[0]]] : [])) as FormErrors;
+      const apiErrors = Object.fromEntries(Object.entries(getArabicApiFieldErrors(error)).flatMap(([field, messages]) => ["nameAr", "nameEn"].includes(field) && messages[0] ? [[field, messages[0]]] : [])) as FormErrors;
       if (Object.keys(apiErrors).length) focusFirstError(apiErrors);
       else if (normalizeApiError(error).status === 409) focusFirstError(conflictErrors());
       setSubmitError(backendMessage(error, "save"));

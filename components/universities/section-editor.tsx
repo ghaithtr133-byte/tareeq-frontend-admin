@@ -7,7 +7,7 @@ import type {
   SectionInputs,
   UniversitySection,
 } from "@/lib/api-client/university-management";
-import { getApiFieldErrors, normalizeApiError } from "@/lib/api-client/error";
+import { arabicApiErrorMessage, getArabicApiFieldErrors, normalizeApiError } from "@/lib/api-client/error";
 import { useUniversitySave } from "@/hook/mutations/use-university-management";
 import { useUniversitySection } from "@/hook/queries/use-university-management";
 import { useStudyLanguageCatalog } from "@/hook/queries/use-study-languages";
@@ -284,7 +284,7 @@ export function SectionEditor<K extends UniversitySection>({
             );
             setMessage("راجع الحقول المطلوبة وصيغ القيم.");
           } else {
-            const fields = getApiFieldErrors(error);
+            const fields = getArabicApiFieldErrors(error);
             setErrors(
               Object.fromEntries(
                 Object.entries(fields).map(([key, messages]) => [key, messages[0]]),
@@ -295,11 +295,11 @@ export function SectionEditor<K extends UniversitySection>({
               setMessage(
                 error instanceof Error && error.message.startsWith("النشر")
                   ? error.message
-                  : normalized.status === 409
-                    ? "تعارض مع سجل موجود. راجع القيم؛ لم تُفقد التعديلات."
-                    : normalized.status === 403
-                      ? "لا توجد صلاحية لتنفيذ الإجراء."
-                      : "تعذّر الحفظ؛ بيانات النموذج محفوظة. راجع الحقول والاتصال.",
+                  : arabicApiErrorMessage(error, {
+                      notFoundMessage: "تعذّر العثور على السجل المطلوب. حدّث القائمة قبل إعادة الحفظ.",
+                      messages: { statuses: { 409: "تعارض مع سجل موجود. راجع القيم؛ لم تُفقد التعديلات." } },
+                      fallbackMessage: "تعذّر الحفظ؛ بيانات النموذج محفوظة. راجع الحقول والاتصال.",
+                    }) ?? "تعذّر الحفظ؛ بيانات النموذج محفوظة. راجع الحقول والاتصال.",
               );
           }
         }

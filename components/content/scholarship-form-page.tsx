@@ -10,15 +10,14 @@ import {
   type PublicationStatus,
   type Scholarship,
 } from "@/lib/api-client/content";
-import { getApiFieldErrors, normalizeApiError } from "@/lib/api-client/error";
+import {
+  arabicApiErrorMessage,
+  getArabicApiFieldErrors,
+  normalizeApiError,
+} from "@/lib/api-client/error";
 import { ContentImageCard } from "@/components/content/content-image-card";
 import { ContentHardDeleteDialog } from "@/components/content/content-hard-delete-dialog";
-import { DetailCollectionManager } from "@/components/content/detail-collection-manager";
-import {
-  ScholarshipOptionsModal,
-  useScholarshipOptionCatalog,
-  type ScholarshipOptionKind,
-} from "@/components/content/scholarship-options-modal";
+import { ScholarshipOptionsModal } from "@/components/content/scholarship-options-modal";
 import { ErrorState, LoadingState } from "@/components/dashboard/states";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { SwitchToggle } from "@/components/ui/switch-toggle";
@@ -27,16 +26,24 @@ import {
   ChevronDownIcon,
   ChevronRightIcon,
   HelpCircleIcon,
-  InfoIcon,
   Settings2Icon,
   SpinnerIcon,
 } from "@/components/ui/admin-icons";
-import { useCreateContent, useUpdateContent } from "@/hook/mutations/use-content-mutations";
-import { useContentDetail, useContentSelector } from "@/hook/queries/use-content-queries";
+import {
+  useCreateContent,
+  useUpdateContent,
+} from "@/hook/mutations/use-content-mutations";
+import {
+  useContentDetail,
+  useContentSelector,
+} from "@/hook/queries/use-content-queries";
+import { useScholarshipOptionCatalog } from "@/hook/queries/use-scholarship-option-queries";
+import type { ScholarshipOptionKind } from "@/lib/api-client/scholarship-options";
 import { publicationStatusOptions } from "@/lib/content-config";
 import {
   applyScholarshipSeoDefaults,
   initialContentValues,
+  scholarshipSummaryRequired,
   toContentPayload,
   validateContentValues,
   type ContentFormValues,
@@ -49,14 +56,17 @@ import {
   resolveAutoScholarshipSlug,
   scholarshipOptionDisplayLabel,
 } from "@/lib/scholarship-form-helpers";
+import { scholarshipOptionSelectOptions } from "@/lib/scholarship-option-catalog";
+import { scholarshipFieldErrorMessage } from "@/lib/scholarship-form-errors";
 import { StaleContentSessionError } from "@/lib/content-session";
+import { focusFirstInvalidField } from "@/lib/form-error-navigation";
 import { useAdminAccess } from "@/providers/admin-access-provider";
 
 const textInputClass =
-  "mt-1.5 min-h-11 w-full rounded-xl border border-[var(--line)] bg-white px-3.5 py-2.5 text-base text-[var(--navy)] placeholder:text-[var(--muted)]/65 hover:border-[var(--line-strong)] focus:border-[var(--gold)] focus:outline-none";
+  "mt-1.5 min-h-11 w-full rounded-xl border border-[var(--line)] bg-white px-3.5 py-2.5 text-base text-[var(--navy)] placeholder:text-[var(--muted)]/65 hover:border-[var(--line-strong)] focus:border-[var(--gold)] focus:outline-none aria-[invalid=true]:border-red-600 aria-[invalid=true]:focus:border-red-600";
 
 const textareaBaseClass =
-  "mt-1.5 w-full resize-y rounded-xl border border-[var(--line)] bg-white px-3.5 py-2.5 text-base leading-7 text-[var(--navy)] placeholder:text-[var(--muted)]/65 hover:border-[var(--line-strong)] focus:border-[var(--gold)] focus:outline-none";
+  "mt-1.5 w-full resize-y rounded-xl border border-[var(--line)] bg-white px-3.5 py-2.5 text-base leading-7 text-[var(--navy)] placeholder:text-[var(--muted)]/65 hover:border-[var(--line-strong)] focus:border-[var(--gold)] focus:outline-none aria-[invalid=true]:border-red-600 aria-[invalid=true]:focus:border-red-600";
 
 const selectClass =
   "min-h-11 w-full appearance-none rounded-xl border border-[var(--line)] bg-white py-2.5 pr-3.5 pl-10 text-base font-medium text-[var(--navy)] hover:border-[var(--line-strong)] focus:border-[var(--gold)] focus:outline-none";
@@ -82,10 +92,14 @@ function SectionHeader({
         <span className="inline-flex h-6 min-w-7 items-center justify-center rounded-md bg-[var(--gold-soft)] px-1.5 font-mono text-xs font-semibold text-[var(--gold-dark)] tabular-nums">
           {step}
         </span>
-        <h3 className="text-[18px] sm:text-[20px] font-bold text-[var(--navy)]">{title}</h3>
+        <h3 className="text-[18px] sm:text-[20px] font-bold text-[var(--navy)]">
+          {title}
+        </h3>
       </div>
       {description ? (
-        <p className="mt-1 text-[14px] leading-6 text-[var(--muted)]">{description}</p>
+        <p className="mt-1 text-[14px] leading-6 text-[var(--muted)]">
+          {description}
+        </p>
       ) : null}
     </div>
   );
@@ -105,15 +119,24 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
 
   const studyLevelCatalog = useScholarshipOptionCatalog("studyLevel");
   const fundingTypeCatalog = useScholarshipOptionCatalog("fundingType");
-  const [optionsModalKind, setOptionsModalKind] = useState<ScholarshipOptionKind | null>(null);
+  const [optionsModalKind, setOptionsModalKind] =
+    useState<ScholarshipOptionKind | null>(null);
 
   const form = useForm<ContentFormValues>({
     defaultValues: initialContentValues("scholarships"),
     shouldUnregister: false,
   });
 
-  const { register, handleSubmit, reset, setError, setValue, getValues, clearErrors, formState } =
-    form;
+  const {
+    register,
+    handleSubmit,
+    reset,
+    setError,
+    setValue,
+    getValues,
+    clearErrors,
+    formState,
+  } = form;
 
   const [submitError, setSubmitError] = useState<string>();
   const [slugManuallyEdited, setSlugManuallyEdited] = useState(false);
@@ -140,28 +163,59 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
   const watchedTitleAr = useWatch({ control: form.control, name: "titleAr" });
   const watchedTitleEn = useWatch({ control: form.control, name: "titleEn" });
   const watchedSlug = useWatch({ control: form.control, name: "slug" });
-  const watchedCountryId = useWatch({ control: form.control, name: "countryId" });
-  const watchedUniversityId = useWatch({ control: form.control, name: "universityId" });
-  const watchedStudyLevel = useWatch({ control: form.control, name: "studyLevel" });
-  const watchedFundingType = useWatch({ control: form.control, name: "fundingType" });
-  const watchedDeadline = useWatch({ control: form.control, name: "verifiedDeadline" });
-  const watchedAppStatus = useWatch({ control: form.control, name: "applicationStatus" });
+  const watchedCountryId = useWatch({
+    control: form.control,
+    name: "countryId",
+  });
+  const watchedUniversityId = useWatch({
+    control: form.control,
+    name: "universityId",
+  });
+  const watchedStudyLevel = useWatch({
+    control: form.control,
+    name: "studyLevel",
+  });
+  const watchedFundingType = useWatch({
+    control: form.control,
+    name: "fundingType",
+  });
+  const watchedDeadline = useWatch({
+    control: form.control,
+    name: "verifiedDeadline",
+  });
+  const watchedAppStatus = useWatch({
+    control: form.control,
+    name: "applicationStatus",
+  });
   const watchedImageUrl = useWatch({ control: form.control, name: "imageUrl" });
   const watchedFeatured = useWatch({ control: form.control, name: "featured" });
   const watchedStatus = useWatch({ control: form.control, name: "status" });
 
   const scholarshipRecord = detail.data as Scholarship | undefined;
-  const canHardDelete = Boolean(id && scholarshipRecord) && !access.mockEnabled && (access.user?.role === "ADMIN" || access.user?.role === "SUPER_ADMIN");
-  const originallyPublished = isEditMode && scholarshipRecord?.status === "PUBLISHED";
+  const summaryIsRequired = scholarshipSummaryRequired(
+    { status: watchedStatus },
+    scholarshipRecord?.status,
+  );
+  const canHardDelete =
+    Boolean(id && scholarshipRecord) &&
+    !access.mockEnabled &&
+    (access.user?.role === "ADMIN" || access.user?.role === "SUPER_ADMIN");
+  const originallyPublished =
+    isEditMode && scholarshipRecord?.status === "PUBLISHED";
 
-  const selectedCountryId = typeof watchedCountryId === "string" ? watchedCountryId : "";
-  const selectedUniversityId = typeof watchedUniversityId === "string" ? watchedUniversityId : "";
+  const selectedCountryId =
+    typeof watchedCountryId === "string" ? watchedCountryId : "";
+  const selectedUniversityId =
+    typeof watchedUniversityId === "string" ? watchedUniversityId : "";
 
   const countriesQuery = useContentSelector("countries", "newest");
 
   const resolvedCountrySlug = useMemo(() => {
     if (!selectedCountryId) return undefined;
-    if (selectedCountryMeta?.id === selectedCountryId && selectedCountryMeta.slug) {
+    if (
+      selectedCountryMeta?.id === selectedCountryId &&
+      selectedCountryMeta.slug
+    ) {
       return selectedCountryMeta.slug;
     }
     if (scholarshipRecord?.country?.id === selectedCountryId) {
@@ -169,7 +223,12 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
     }
     const found = countriesQuery.items.find((c) => c.id === selectedCountryId);
     return found?.slug;
-  }, [selectedCountryId, selectedCountryMeta, scholarshipRecord?.country, countriesQuery.items]);
+  }, [
+    selectedCountryId,
+    selectedCountryMeta,
+    scholarshipRecord?.country,
+    countriesQuery.items,
+  ]);
 
   const universitySelectorParams = useMemo(
     () => (resolvedCountrySlug ? { country: resolvedCountrySlug } : {}),
@@ -214,7 +273,9 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
   const universityOptions = useMemo(() => {
     const items = universitiesQuery.items;
     return items
-      .filter((item) => !selectedCountryId || item.countryId === selectedCountryId)
+      .filter(
+        (item) => !selectedCountryId || item.countryId === selectedCountryId,
+      )
       .map((item) => ({
         value: item.id,
         label: item.nameAr,
@@ -231,44 +292,36 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
         : undefined;
 
   const studyLevelSelectOptions = useMemo(() => {
-    const current = typeof watchedStudyLevel === "string" ? watchedStudyLevel.trim() : "";
-    const seen = new Set<string>();
-    const list: { value: string; label: string }[] = [];
-    if (current) {
-      const display = scholarshipOptionDisplayLabel("studyLevel", current);
-      if (!studyLevelCatalog.options.includes(current)) {
-        seen.add(current);
-        list.push({ value: current, label: display });
-      }
-    }
-    for (const option of studyLevelCatalog.options) {
-      if (!seen.has(option)) {
-        seen.add(option);
-        list.push({ value: option, label: scholarshipOptionDisplayLabel("studyLevel", option) });
-      }
-    }
-    return list;
-  }, [studyLevelCatalog.options, watchedStudyLevel]);
+    const current =
+      typeof watchedStudyLevel === "string" ? watchedStudyLevel.trim() : "";
+    const catalog = studyLevelCatalog.data?.items ?? [];
+    return scholarshipOptionSelectOptions(
+      catalog,
+      current,
+      current === scholarshipRecord?.studyLevel,
+      (code) => scholarshipOptionDisplayLabel("studyLevel", code),
+    );
+  }, [
+    studyLevelCatalog.data?.items,
+    watchedStudyLevel,
+    scholarshipRecord?.studyLevel,
+  ]);
 
   const fundingTypeSelectOptions = useMemo(() => {
-    const current = typeof watchedFundingType === "string" ? watchedFundingType.trim() : "";
-    const seen = new Set<string>();
-    const list: { value: string; label: string }[] = [];
-    if (current) {
-      const display = scholarshipOptionDisplayLabel("fundingType", current);
-      if (!fundingTypeCatalog.options.includes(current)) {
-        seen.add(current);
-        list.push({ value: current, label: display });
-      }
-    }
-    for (const option of fundingTypeCatalog.options) {
-      if (!seen.has(option)) {
-        seen.add(option);
-        list.push({ value: option, label: scholarshipOptionDisplayLabel("fundingType", option) });
-      }
-    }
-    return list;
-  }, [fundingTypeCatalog.options, watchedFundingType]);
+    const current =
+      typeof watchedFundingType === "string" ? watchedFundingType.trim() : "";
+    const catalog = fundingTypeCatalog.data?.items ?? [];
+    return scholarshipOptionSelectOptions(
+      catalog,
+      current,
+      current === scholarshipRecord?.fundingType,
+      (code) => scholarshipOptionDisplayLabel("fundingType", code),
+    );
+  }, [
+    fundingTypeCatalog.data?.items,
+    watchedFundingType,
+    scholarshipRecord?.fundingType,
+  ]);
 
   const slugResolution = useMemo(
     () =>
@@ -280,11 +333,19 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
         isEditMode,
         isPublished: originallyPublished,
       }),
-    [watchedTitleAr, watchedTitleEn, watchedSlug, slugManuallyEdited, isEditMode, originallyPublished],
+    [
+      watchedTitleAr,
+      watchedTitleEn,
+      watchedSlug,
+      slugManuallyEdited,
+      isEditMode,
+      originallyPublished,
+    ],
   );
 
   const currentSlug = typeof watchedSlug === "string" ? watchedSlug.trim() : "";
-  const currentTitleAr = typeof watchedTitleAr === "string" ? watchedTitleAr.trim() : "";
+  const currentTitleAr =
+    typeof watchedTitleAr === "string" ? watchedTitleAr.trim() : "";
   const needsSlugFallback =
     !isEditMode &&
     currentTitleAr.length >= 2 &&
@@ -315,16 +376,20 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
         if (next.slug) clearErrors("slug");
       }
     }
-
   }
 
   async function handleCountryChange(nextCountryId: string) {
     setCascadeNotice(undefined);
-    setValue("countryId", nextCountryId, { shouldDirty: true, shouldValidate: true });
+    setValue("countryId", nextCountryId, {
+      shouldDirty: true,
+      shouldValidate: true,
+    });
     clearErrors("countryId");
     universitiesQuery.setSearch("");
 
-    const matchedCountry = countriesQuery.items.find((c) => c.id === nextCountryId);
+    const matchedCountry = countriesQuery.items.find(
+      (c) => c.id === nextCountryId,
+    );
     if (matchedCountry) {
       setSelectedCountryMeta({
         id: matchedCountry.id,
@@ -338,12 +403,16 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
     const currentUniId = String(getValues("universityId") ?? "").trim();
     if (!nextCountryId || !currentUniId) return;
 
-    const knownInPage = universitiesQuery.items.find((u) => u.id === currentUniId);
+    const knownInPage = universitiesQuery.items.find(
+      (u) => u.id === currentUniId,
+    );
     const knownCountryId =
       knownInPage?.countryId ??
-      (selectedUniMeta?.id === currentUniId ? selectedUniMeta.countryId : undefined) ??
+      (selectedUniMeta?.id === currentUniId
+        ? selectedUniMeta.countryId
+        : undefined) ??
       (scholarshipRecord?.universityId === currentUniId
-        ? scholarshipRecord.countryId ?? undefined
+        ? (scholarshipRecord.countryId ?? undefined)
         : undefined);
 
     if (knownCountryId) {
@@ -361,15 +430,23 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
       try {
         const fetchedUni = await getApi.get(currentUniId);
         if (String(getValues("countryId") ?? "") !== nextCountryId) return;
-        if (!isScholarshipUniversityCompatible(nextCountryId, fetchedUni.countryId)) {
+        if (
+          !isScholarshipUniversityCompatible(
+            nextCountryId,
+            fetchedUni.countryId,
+          )
+        ) {
           setValue("universityId", "", { shouldDirty: true });
           setSelectedUniMeta(undefined);
           clearErrors("universityId");
-          setCascadeNotice("تم مسح اختيار الجامعة لعدم تبعيتها للدولة المختارة.");
+          setCascadeNotice(
+            "تم مسح اختيار الجامعة لعدم تبعيتها للدولة المختارة.",
+          );
         }
       } catch {
         setError("universityId", {
-          message: "تعذّر التحقق من ارتباط الجامعة بالدولة. اختر الجامعة أو امسحها.",
+          message:
+            "تعذّر التحقق من ارتباط الجامعة بالدولة. اختر الجامعة أو امسحها.",
         });
       } finally {
         setRelationshipChecking(false);
@@ -382,29 +459,54 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
     if (!keys.length) return;
 
     const firstKey =
-      SCHOLARSHIP_FIELD_FOCUS_ORDER.find((field) => field in errorMap) ?? keys[0];
+      SCHOLARSHIP_FIELD_FOCUS_ORDER.find((field) => field in errorMap) ??
+      keys[0];
 
     const fallbackVisible = needsSlugFallback && firstKey === "slug";
-    const targetId =
-      fallbackVisible ? "scholarships-slug-fallback" : `scholarships-${firstKey}`;
+    const targetId = fallbackVisible
+      ? "scholarships-slug-fallback"
+      : `scholarships-${firstKey}`;
 
-    window.requestAnimationFrame(() => {
-      window.requestAnimationFrame(() => {
-        const el = document.getElementById(targetId);
-        if (el) {
-          el.focus({ preventScroll: true });
-          el.scrollIntoView({ behavior: "smooth", block: "center" });
-        }
-      });
-    });
+    focusFirstInvalidField([targetId, ...keys.map((key) => `scholarships-${key}`)]);
   }
 
   async function submit(values: ContentFormValues) {
     setSubmitError(undefined);
 
-    Object.assign(values, applyScholarshipSeoDefaults(values, scholarshipRecord));
+    Object.assign(
+      values,
+      applyScholarshipSeoDefaults(values, scholarshipRecord),
+    );
 
-    const validation = validateContentValues("scholarships", values);
+    const validation = validateContentValues("scholarships", values, {
+      scholarshipBaselineStatus: scholarshipRecord?.status,
+    });
+    const selectedOptions = [
+      [
+        "studyLevel",
+        watchedStudyLevel,
+        scholarshipRecord?.studyLevel,
+        studyLevelCatalog.data?.items,
+        "يرجى اختيار مستوى دراسي مفعّل.",
+      ],
+      [
+        "fundingType",
+        watchedFundingType,
+        scholarshipRecord?.fundingType,
+        fundingTypeCatalog.data?.items,
+        "يرجى اختيار نوع تمويل مفعّل.",
+      ],
+    ] as const;
+    for (const [field, value, baseline, catalog, error] of selectedOptions) {
+      const selected = typeof value === "string" ? value.trim() : "";
+      if (
+        catalog &&
+        selected &&
+        selected !== baseline &&
+        !catalog.some((option) => option.code === selected && option.isActive)
+      )
+        validation[field] = error;
+    }
     if (Object.keys(validation).length) {
       for (const [name, message] of Object.entries(validation)) {
         setError(name, { type: "validate", message });
@@ -437,26 +539,36 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
       router.replace("/admin/scholarships");
     } catch (error) {
       if (error instanceof StaleContentSessionError) return;
-      const fieldErrors = getApiFieldErrors(error);
+      const fieldErrors = getArabicApiFieldErrors(error, {
+        imageUrl: "يرجى إدخال رابط صالح للصورة.",
+        imageAltAr: "يرجى إدخال النص البديل للصورة.",
+      });
       const flatFieldErrors: Record<string, string> = {};
       for (const [name, messages] of Object.entries(fieldErrors)) {
-        const msg = messages[0] ?? "قيمة غير صالحة.";
+        const msg = scholarshipFieldErrorMessage(name, messages[0]);
         flatFieldErrors[name] = msg;
         setError(name, { type: "server", message: msg });
       }
       const normalized = normalizeApiError(error);
       if (normalized.kind !== "cancelled") {
-        setSubmitError(
-          error instanceof Error && error.message === "لا توجد تغييرات للحفظ."
-            ? error.message
-            : normalized.status === 409
-              ? "المعرّف النصي مستخدم لمنحة أخرى؛ أدخل معرّفًا مختلفًا عند ظهور حقل الإدخال البديل."
-              : normalized.kind === "network"
-                ? "تعذّر الاتصال بالخادم. لم تُفقد بيانات النموذج."
-                : "تعذّر حفظ بيانات المنحة. راجع الحقول المطلوبة ثم حاول مرة أخرى.",
-        );
         if (Object.keys(flatFieldErrors).length) {
           focusFirstInvalid(flatFieldErrors);
+        } else {
+          setSubmitError(
+            error instanceof Error && error.message === "لا توجد تغييرات للحفظ."
+              ? error.message
+              : (arabicApiErrorMessage(error, {
+                  notFoundMessage:
+                    "تعذّر العثور على المنحة المطلوبة. حدّث الصفحة قبل إعادة الحفظ.",
+                  conflictMessages: {
+                    DIRECTORY_SLUG_OR_PROGRAM_CONFLICT:
+                      "المعرّف النصي مستخدم لمنحة أخرى؛ أدخل معرّفًا مختلفًا عند ظهور حقل الإدخال البديل.",
+                  },
+                  fallbackMessage:
+                    "تعذّر حفظ بيانات المنحة. لم تُفقد بيانات النموذج؛ حاول مرة أخرى.",
+                }) ??
+                  "تعذّر حفظ بيانات المنحة. لم تُفقد بيانات النموذج؛ حاول مرة أخرى."),
+          );
         }
       }
     } finally {
@@ -482,11 +594,13 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
   }
 
   const errors = formState.errors as Record<string, { message?: string }>;
-  const isPending = create.isPending || update.isPending || relationshipChecking;
-  const currentStatus = (typeof watchedStatus === "string"
-    ? watchedStatus
-    : "DRAFT") as PublicationStatus;
-  const currentAppStatus = typeof watchedAppStatus === "string" ? watchedAppStatus : "OPEN";
+  const isPending =
+    create.isPending || update.isPending || relationshipChecking;
+  const currentStatus = (
+    typeof watchedStatus === "string" ? watchedStatus : "DRAFT"
+  ) as PublicationStatus;
+  const currentAppStatus =
+    typeof watchedAppStatus === "string" ? watchedAppStatus : "OPEN";
   const effectiveDiffers =
     isEditMode &&
     scholarshipRecord?.effectiveApplicationStatus &&
@@ -515,10 +629,10 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
               ? `تعديل المنحة${scholarshipRecord?.titleAr ? `: ${scholarshipRecord.titleAr}` : ""}`
               : "إضافة منحة جديدة"}
           </h2>
-          <p className="max-w-2xl text-[14px] sm:text-[15px] leading-6 text-[var(--muted)]">
-            أدخل بيانات المنحة الأساسية، المستوى ونوع التمويل، شروط التقديم، وصورة العرض بشكل واضح
-            ومنظم.
-          </p>
+          {/* <p className="max-w-2xl text-[14px] sm:text-[15px] leading-6 text-[var(--muted)]">
+            أدخل بيانات المنحة الأساسية، المستوى ونوع التمويل، شروط التقديم，
+            وصورة العرض بشكل واضح ومنظم.
+          </p> */}
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
@@ -587,7 +701,7 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
           <SectionHeader
             step="01"
             title="المعلومات الأساسية"
-            description="عنوان المنحة بالعربية والجهة المانحة من الدولة والجامعة."
+            // description="عنوان المنحة بالعربية والجهة المانحة من الدولة والجامعة."
           />
 
           <div className="space-y-4">
@@ -605,12 +719,19 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
                 maxLength={300}
                 placeholder="مثال: منحة التميز لطلبة الهندسة في تركيا 2026"
                 aria-invalid={Boolean(errors.titleAr?.message)}
-                aria-describedby={errors.titleAr?.message ? "scholarships-titleAr-error" : undefined}
+                aria-describedby={
+                  errors.titleAr?.message
+                    ? "scholarships-titleAr-error"
+                    : undefined
+                }
                 className={textInputClass}
                 {...titleArReg}
                 onChange={(event) => {
                   titleArReg.onChange(event);
-                  syncAutoFieldsOnTitleChange(event.target.value, String(getValues("titleEn") ?? ""));
+                  syncAutoFieldsOnTitleChange(
+                    event.target.value,
+                    String(getValues("titleEn") ?? ""),
+                  );
                 }}
               />
               {errors.titleAr?.message ? (
@@ -622,6 +743,42 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
                   {errors.titleAr.message}
                 </p>
               ) : null}
+
+              <div>
+                <label
+                  htmlFor="scholarships-summaryAr"
+                  className="block text-[14px] sm:text-[15px] font-semibold text-[var(--navy)] pt-4"
+                >
+                  الوصف المختصر للمنحة{" "}
+                  {summaryIsRequired ? (
+                    <span className="text-red-700">*</span>
+                  ) : null}
+                </label>
+                <textarea
+                  id="scholarships-summaryAr"
+                  dir="rtl"
+                  rows={3}
+                  maxLength={20000}
+                  placeholder="اكتب وصفاً مختصراً للمنحة..."
+                  aria-invalid={Boolean(errors.summaryAr?.message)}
+                  aria-describedby={
+                    errors.summaryAr?.message
+                      ? "scholarships-summaryAr-error"
+                      : undefined
+                  }
+                  className={textareaBaseClass}
+                  {...register("summaryAr")}
+                />
+                {errors.summaryAr?.message ? (
+                  <p
+                    id="scholarships-summaryAr-error"
+                    role="alert"
+                    className="mt-1.5 text-[13px] font-medium text-red-700"
+                  >
+                    {errors.summaryAr.message}
+                  </p>
+                ) : null}
+              </div>
 
               {currentSlug ? (
                 <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface-subtle)] px-3.5 py-2.5">
@@ -644,11 +801,12 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
                     htmlFor="scholarships-slug-fallback"
                     className="block text-[14px] font-semibold text-[var(--navy)]"
                   >
-                    معرّف الرابط الإنجليزي المختصر <span className="text-red-700">*</span>
+                    معرّف الرابط الإنجليزي المختصر{" "}
+                    <span className="text-red-700">*</span>
                   </label>
                   <p className="mt-1 text-[13px] leading-6 text-[var(--muted)]">
-                    أدخل معرّفًا مختصرًا بالأحرف الإنجليزية الصغيرة والشرطات ليُستخدم في رابط المنحة
-                    (مثل{" "}
+                    أدخل معرّفًا مختصرًا بالأحرف الإنجليزية الصغيرة والشرطات
+                    ليُستخدم في رابط المنحة (مثل{" "}
                     <code dir="ltr" className="font-mono text-[var(--navy)]">
                       turkey-engineering-grant
                     </code>
@@ -673,7 +831,10 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
                     className="mt-2 min-h-11 w-full rounded-xl border border-[var(--line)] bg-white px-3.5 py-2 text-left font-mono text-base text-[var(--navy)] focus:border-[var(--gold)] focus:outline-none"
                   />
                   {errors.slug?.message ? (
-                    <p role="alert" className="mt-1.5 text-[13px] font-medium text-red-700">
+                    <p
+                      role="alert"
+                      className="mt-1.5 text-[13px] font-medium text-red-700"
+                    >
                       {errors.slug.message}
                     </p>
                   ) : null}
@@ -697,10 +858,15 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
                   searchValue={countriesQuery.search}
                   onSearchChange={countriesQuery.setSearch}
                   onOpenChange={countriesQuery.setOpen}
-                  isLoading={countriesQuery.isFetching || countriesQuery.isSearchPending}
+                  isLoading={
+                    countriesQuery.isFetching || countriesQuery.isSearchPending
+                  }
                   isError={countriesQuery.isError}
                   onRetry={() => void countriesQuery.refetch()}
-                  hasMore={!countriesQuery.isSearchPending && Boolean(countriesQuery.hasNextPage)}
+                  hasMore={
+                    !countriesQuery.isSearchPending &&
+                    Boolean(countriesQuery.hasNextPage)
+                  }
                   isLoadingMore={countriesQuery.isFetchingNextPage}
                   onLoadMore={() => void countriesQuery.fetchNextPage()}
                   endMessage="تم عرض جميع الدول المطابقة."
@@ -720,17 +886,28 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
                   value={selectedUniversityId}
                   selectedLabel={selectedUniversityLabel}
                   options={universityOptions}
-                  placeholder={selectedCountryId ? "اختر جامعة من الدولة" : "اختر الجامعة (اختيارية)"}
+                  placeholder={
+                    selectedCountryId
+                      ? "اختر جامعة من الدولة"
+                      : "اختر الجامعة (اختيارية)"
+                  }
                   clearLabel="بلا جامعة محددة"
                   searchPlaceholder="ابحث في جميع الجامعات..."
                   allowClear
                   searchValue={universitiesQuery.search}
                   onSearchChange={universitiesQuery.setSearch}
                   onOpenChange={universitiesQuery.setOpen}
-                  isLoading={universitiesQuery.isFetching || universitiesQuery.isSearchPending || relationshipChecking}
+                  isLoading={
+                    universitiesQuery.isFetching ||
+                    universitiesQuery.isSearchPending ||
+                    relationshipChecking
+                  }
                   isError={universitiesQuery.isError}
                   onRetry={() => void universitiesQuery.refetch()}
-                  hasMore={!universitiesQuery.isSearchPending && Boolean(universitiesQuery.hasNextPage)}
+                  hasMore={
+                    !universitiesQuery.isSearchPending &&
+                    Boolean(universitiesQuery.hasNextPage)
+                  }
                   isLoadingMore={universitiesQuery.isFetchingNextPage}
                   onLoadMore={() => void universitiesQuery.fetchNextPage()}
                   endMessage="تم عرض جميع الجامعات المطابقة."
@@ -757,12 +934,16 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
                   }}
                 />
                 {cascadeNotice ? (
-                  <p role="status" className="mt-1.5 text-[13px] font-medium text-[var(--gold-dark)]">
+                  <p
+                    role="status"
+                    className="mt-1.5 text-[13px] font-medium text-[var(--gold-dark)]"
+                  >
                     {cascadeNotice}
                   </p>
                 ) : (
                   <p className="mt-1.5 text-[14px] leading-6 text-[var(--muted)]">
-                    اتركها فارغة للمنح الحكومية أو العامة غير المخصصة لجامعة واحدة.
+                    اتركها فارغة للمنح الحكومية أو العامة غير المخصصة لجامعة
+                    واحدة.
                   </p>
                 )}
               </div>
@@ -778,7 +959,7 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
           <SectionHeader
             step="02"
             title="تفاصيل المنحة والتقديم"
-            description="المستوى الدراسي، نوع التمويل، حالة التقديم، الموعد النهائي، والمصدر الرسمي."
+            // description="المستوى الدراسي، نوع التمويل، حالة التقديم، الموعد النهائي، والمصدر الرسمي."
           />
 
           <div className="grid gap-4 md:grid-cols-2">
@@ -788,11 +969,19 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
                 size="comfortable"
                 label="المستوى الدراسي"
                 required
-                value={typeof watchedStudyLevel === "string" ? watchedStudyLevel : ""}
+                value={
+                  typeof watchedStudyLevel === "string" ? watchedStudyLevel : ""
+                }
                 options={studyLevelSelectOptions}
                 placeholder="اختر المستوى الدراسي"
                 allowClear={false}
                 error={errors.studyLevel?.message}
+                isLoading={studyLevelCatalog.isPending}
+                isError={studyLevelCatalog.isError}
+                onRetry={() => void studyLevelCatalog.refetch()}
+                disabled={
+                  studyLevelCatalog.isPending || studyLevelCatalog.isError
+                }
                 labelAction={
                   <button
                     type="button"
@@ -819,11 +1008,21 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
                 size="comfortable"
                 label="نوع التمويل"
                 required
-                value={typeof watchedFundingType === "string" ? watchedFundingType : ""}
+                value={
+                  typeof watchedFundingType === "string"
+                    ? watchedFundingType
+                    : ""
+                }
                 options={fundingTypeSelectOptions}
                 placeholder="اختر نوع التمويل"
                 allowClear={false}
                 error={errors.fundingType?.message}
+                isLoading={fundingTypeCatalog.isPending}
+                isError={fundingTypeCatalog.isError}
+                onRetry={() => void fundingTypeCatalog.refetch()}
+                disabled={
+                  fundingTypeCatalog.isPending || fundingTypeCatalog.isError
+                }
                 labelAction={
                   <button
                     type="button"
@@ -890,7 +1089,8 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
                 >
                   الموعد النهائي للتقديم
                 </label>
-                {typeof watchedDeadline === "string" && watchedDeadline.trim() ? (
+                {typeof watchedDeadline === "string" &&
+                watchedDeadline.trim() ? (
                   <button
                     type="button"
                     onClick={() => {
@@ -916,7 +1116,10 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
                 {...register("verifiedDeadline")}
               />
               {errors.verifiedDeadline?.message ? (
-                <p role="alert" className="mt-1.5 text-[13px] font-medium text-red-700">
+                <p
+                  role="alert"
+                  className="mt-1.5 text-[13px] font-medium text-red-700"
+                >
                   {errors.verifiedDeadline.message}
                 </p>
               ) : (
@@ -943,15 +1146,20 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
                 className={`${textInputClass} text-left font-mono`}
                 {...register("officialSourceUrl")}
               />
-              {errors.officialSourceUrl?.message ? (
-                <p role="alert" className="mt-1.5 text-[13px] font-medium text-red-700">
+              {errors.officialSourceUrl?.message && (
+                <p
+                  role="alert"
+                  className="mt-1.5 text-[13px] font-medium text-red-700"
+                >
                   {errors.officialSourceUrl.message}
                 </p>
-              ) : (
-                <p className="mt-1.5 text-[14px] leading-6 text-[var(--muted)]">
-                  رابط الصفحة الرسمية للجهة المانحة أو الجامعة للتحقق والمراجعة.
-                </p>
-              )}
+              )
+              // : (
+              //   <p className="mt-1.5 text-[14px] leading-6 text-[var(--muted)]">
+              //     رابط الصفحة الرسمية للجهة المانحة أو الجامعة للتحقق والمراجعة.
+              //   </p>
+              // )
+              }
             </div>
           </div>
         </section>
@@ -964,7 +1172,7 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
           <SectionHeader
             step="03"
             title="محتوى المنحة"
-            description="النبذة التعريفية والمزايا الأساسية إلى جانب شروط القبول والتقديم بالعربية."
+            // description="النبذة التعريفية والمزايا الأساسية إلى جانب شروط القبول والتقديم بالعربية."
           />
 
           <div className="space-y-4">
@@ -990,12 +1198,12 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
                 className={textareaBaseClass}
                 {...descArReg}
               />
-              <p
+              {/* <p
                 id="scholarships-descriptionAr-hint"
                 className="mt-1.5 text-[14px] leading-6 text-[var(--muted)]"
               >
                 يُعرض كنص واضح ومباشر في صفحة تفاصيل المنحة للطلبة.
-              </p>
+              </p> */}
               {errors.descriptionAr?.message ? (
                 <p
                   id="scholarships-descriptionAr-error"
@@ -1029,12 +1237,13 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
                 className={textareaBaseClass}
                 {...reqArReg}
               />
-              <p
+              {/* <p
                 id="scholarships-requirementsAr-hint"
                 className="mt-1.5 text-[14px] leading-6 text-[var(--muted)]"
               >
-                أدخل المتطلبات والخطوات الأساسية بشكل مرتب يسهل على الطالب مراجعته.
-              </p>
+                أدخل المتطلبات والخطوات الأساسية بشكل مرتب يسهل على الطالب
+                مراجعته.
+              </p> */}
               {errors.requirementsAr?.message ? (
                 <p
                   id="scholarships-requirementsAr-error"
@@ -1056,17 +1265,20 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
           <SectionHeader
             step="04"
             title="صورة المنحة والنشر"
-            description="رفع صورة تعبيرية مناسبة للمنحة وتحديد حالة النشر والتمييز."
+            // description="رفع صورة تعبيرية مناسبة للمنحة وتحديد حالة النشر والتمييز."
           />
 
           <ContentImageCard
             resource="scholarships"
             manualUrlAvailable={false}
             title="صورة المنحة التعريفية"
-            description="تظهر في بطاقة المنحة وفي أعلى صفحة التفاصيل (نسبة أفقية واضحة)."
+            description=""
+            // description="تظهر في بطاقة المنحة وفي أعلى صفحة التفاصيل (نسبة أفقية واضحة)."
             urlFieldId="scholarships-imageUrl"
             altFieldId="scholarships-imageAltAr"
-            urlValue={typeof watchedImageUrl === "string" ? watchedImageUrl : ""}
+            urlValue={
+              typeof watchedImageUrl === "string" ? watchedImageUrl : ""
+            }
             urlError={errors.imageUrl?.message}
             altError={errors.imageAltAr?.message}
             altPlaceholder="مثال: طلبة هندسة في الحرم الجامعي"
@@ -1075,7 +1287,10 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
             canClear={!isEditMode || !scholarshipRecord?.imageUrl}
             disabled={isPending}
             onUrlChange={(nextUrl) => {
-              setValue("imageUrl", nextUrl, { shouldDirty: true, shouldValidate: true });
+              setValue("imageUrl", nextUrl, {
+                shouldDirty: true,
+                shouldValidate: true,
+              });
               clearErrors("imageUrl");
             }}
             urlInputProps={register("imageUrl")}
@@ -1087,9 +1302,9 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
               <h4 className="text-[17px] sm:text-[18px] font-bold text-[var(--navy)]">
                 النشر والتمييز
               </h4>
-              <p className="mt-0.5 text-[14px] leading-6 text-[var(--muted)]">
+              {/* <p className="mt-0.5 text-[14px] leading-6 text-[var(--muted)]">
                 حدّد جاهزية المنحة للنشر وإمكانية إبرازها في الصفحة الرئيسية.
-              </p>
+              </p> */}
             </div>
 
             <div className="grid gap-4 md:grid-cols-2 md:items-start">
@@ -1120,19 +1335,21 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
                   </select>
                   <ChevronDownIcon className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-[var(--muted)]" />
                 </div>
-                <p className="mt-1.5 text-[14px] leading-6 text-[var(--muted)]">
+                {/* <p className="mt-1.5 text-[14px] leading-6 text-[var(--muted)]">
                   «مسودة» تحفظ داخليًا فقط، و«منشور» تعرض المنحة للزوار.
-                </p>
+                </p> */}
               </div>
 
               <div className="md:pt-7">
                 <SwitchToggle
                   id="scholarships-featured"
                   label="إظهار كمنحة مميزة"
-                  description="تبرز هذه المنحة في الواجهة الرئيسية وقسم المنح الموصى بها."
+                  // description="تبرز هذه المنحة في الواجهة الرئيسية وقسم المنح الموصى بها."
                   checked={Boolean(watchedFeatured)}
                   showStarIcon
-                  onChange={(checked) => setValue("featured", checked, { shouldDirty: true })}
+                  onChange={(checked) =>
+                    setValue("featured", checked, { shouldDirty: true })
+                  }
                 />
               </div>
             </div>
@@ -1161,9 +1378,15 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
                 disabled={isPending}
                 className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--navy)] px-6 text-[15px] font-bold text-white transition-colors hover:bg-[var(--navy-light)] disabled:cursor-wait disabled:opacity-60 sm:w-auto"
               >
-                {isPending ? <SpinnerIcon className="size-4 animate-spin" /> : null}
+                {isPending ? (
+                  <SpinnerIcon className="size-4 animate-spin" />
+                ) : null}
                 <span>
-                  {isPending ? "جارٍ الحفظ…" : isEditMode ? "حفظ التغييرات" : "إضافة المنحة"}
+                  {isPending
+                    ? "جارٍ الحفظ…"
+                    : isEditMode
+                      ? "حفظ التغييرات"
+                      : "إضافة المنحة"}
                 </span>
               </button>
 
@@ -1187,34 +1410,22 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
       {canHardDelete && scholarshipRecord ? (
         <section className="rounded-2xl border border-red-200 bg-red-50/60 p-5 sm:p-6">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-            <div><h3 className="text-base font-bold text-red-900">منطقة خطرة</h3><p className="mt-1 text-sm leading-6 text-red-800">احذف المنحة نهائياً بعد مراجعة آثار الخادم.</p></div>
-            <button type="button" disabled={isPending} onClick={() => setHardDeleteOpen(true)} className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl border border-red-300 bg-white px-4 text-sm font-bold text-red-700 transition-colors hover:bg-red-100 disabled:cursor-wait disabled:opacity-45">حذف المنحة نهائياً</button>
+            <div>
+              <h3 className="text-base font-bold text-red-900">منطقة خطرة</h3>
+              <p className="mt-1 text-sm leading-6 text-red-800">
+                احذف المنحة نهائياً بعد مراجعة آثار الخادم.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={isPending}
+              onClick={() => setHardDeleteOpen(true)}
+              className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl border border-red-300 bg-white px-4 text-sm font-bold text-red-700 transition-colors hover:bg-red-100 disabled:cursor-wait disabled:opacity-45"
+            >
+              حذف المنحة نهائياً
+            </button>
           </div>
         </section>
-      ) : null}
-
-      {/* Legacy Scholarship Detail Items kept collapsed on Edit so existing records remain accessible without cluttering normal authoring */}
-      {id ? (
-        <details className="rounded-2xl border border-[var(--line)] bg-white shadow-[var(--shadow-card)]">
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-4 py-3.5 transition-colors hover:bg-[var(--surface-subtle)]/70 sm:px-6 sm:py-4 [&::-webkit-details-marker]:hidden">
-            <div className="flex min-w-0 items-start gap-2.5">
-              <InfoIcon className="mt-0.5 size-4 shrink-0 text-[var(--gold-dark)]" />
-              <div className="min-w-0">
-                <span className="block text-[16px] font-bold text-[var(--navy)]">
-                  تفاصيل إضافية مرتبطة (بيانات قديمة للمرجعية)
-                </span>
-                <span className="mt-0.5 block text-[13px] text-[var(--muted)]">
-                  افتح هذا القسم فقط عند الحاجة لمراجعة بنود التفاصيل القديمة المسجلة سابقًا لهذه
-                  المنحة.
-                </span>
-              </div>
-            </div>
-            <ChevronDownIcon className="size-5 shrink-0 text-[var(--muted)]" />
-          </summary>
-          <div className="border-t border-[var(--line)] p-4 sm:p-5">
-            <DetailCollectionManager resource="scholarships" parentId={id} />
-          </div>
-        </details>
       ) : null}
 
       {/* TA-79 Options Management Dialog */}
@@ -1223,21 +1434,6 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
           kind={optionsModalKind}
           open={Boolean(optionsModalKind)}
           onClose={() => setOptionsModalKind(null)}
-          options={
-            optionsModalKind === "studyLevel"
-              ? studyLevelCatalog.options
-              : fundingTypeCatalog.options
-          }
-          onUpdateOptions={
-            optionsModalKind === "studyLevel"
-              ? studyLevelCatalog.updateOptions
-              : fundingTypeCatalog.updateOptions
-          }
-          onResetDefaults={
-            optionsModalKind === "studyLevel"
-              ? studyLevelCatalog.resetDefaults
-              : fundingTypeCatalog.resetDefaults
-          }
           currentValue={
             optionsModalKind === "studyLevel"
               ? typeof watchedStudyLevel === "string"
@@ -1248,13 +1444,28 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
                 : undefined
           }
           onSelectValue={(val) => {
-            setValue(optionsModalKind, val, { shouldDirty: true, shouldValidate: true });
+            setValue(optionsModalKind, val, {
+              shouldDirty: true,
+              shouldValidate: true,
+            });
             clearErrors(optionsModalKind);
           }}
         />
       ) : null}
-      {hardDeleteOpen && scholarshipRecord ? <ContentHardDeleteDialog resource="scholarships" record={{ id: scholarshipRecord.id, nameAr: scholarshipRecord.titleAr }} onClose={() => setHardDeleteOpen(false)} onDeleted={() => { setHardDeleteOpen(false); router.replace("/admin/scholarships"); }} /> : null}
+      {hardDeleteOpen && scholarshipRecord ? (
+        <ContentHardDeleteDialog
+          resource="scholarships"
+          record={{
+            id: scholarshipRecord.id,
+            nameAr: scholarshipRecord.titleAr,
+          }}
+          onClose={() => setHardDeleteOpen(false)}
+          onDeleted={() => {
+            setHardDeleteOpen(false);
+            router.replace("/admin/scholarships");
+          }}
+        />
+      ) : null}
     </section>
   );
 }
-

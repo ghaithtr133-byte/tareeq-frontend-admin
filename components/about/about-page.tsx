@@ -12,7 +12,7 @@ import {
   type AboutUsAdmin,
   type AboutUsUpdateRequest,
 } from "@/lib/about-schemas";
-import { getApiFieldErrors, normalizeApiError } from "@/lib/api-client/error";
+import { arabicApiErrorMessage, getArabicApiFieldErrors, normalizeApiError } from "@/lib/api-client/error";
 import { StaleContentSessionError } from "@/lib/content-session";
 import { publicationStatusOptions } from "@/lib/content-config";
 import { useAdminAccess } from "@/providers/admin-access-provider";
@@ -42,13 +42,10 @@ const publicationFieldLabels: Record<(typeof aboutPublicationFields)[number], st
 };
 
 function errorMessage(error: unknown) {
-  const { status, kind } = normalizeApiError(error);
-  if (status === 401) return "تعذّر التحقق من الجلسة. أعد المحاولة بعد استعادتها.";
-  if (status === 403) return "لم يُسمح بتنفيذ هذا الإجراء. يلزم دور SUPER_ADMIN.";
-  if (status === 400) return "راجع الحقول المدخلة ثم أعد الحفظ.";
-  if (status && status >= 500) return "تعذّر إتمام الطلب بسبب خطأ في الخادم.";
-  if (kind === "network") return "تعذّر الاتصال بالخادم. تحقق من الشبكة.";
-  return "تعذّر إتمام الطلب. أعد المحاولة.";
+  return arabicApiErrorMessage(error, {
+    notFoundMessage: "تعذّر العثور على محتوى صفحة من نحن المطلوب.",
+    fallbackMessage: "تعذّر إتمام الطلب. أعد المحاولة.",
+  }) ?? "تعذّر إتمام الطلب. أعد المحاولة.";
 }
 
 function isSafePreviewUrl(value: string | null | undefined): value is string {
@@ -231,7 +228,7 @@ function AboutEditor({ baseline }: { baseline: AboutUsAdmin | null }) {
           }
           setErrors(
             Object.fromEntries(
-              Object.entries(getApiFieldErrors(error)).map(([field, messages]) => [
+              Object.entries(getArabicApiFieldErrors(error)).map(([field, messages]) => [
                 field,
                 messages[0] ?? "",
               ]),
