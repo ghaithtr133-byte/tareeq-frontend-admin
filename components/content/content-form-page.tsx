@@ -10,6 +10,7 @@ import { useForm, useWatch } from "react-hook-form";
 import type {
   AdminContentResource,
   Article,
+  ArticleInput,
   ContentRecord,
   HardDeletableContentResource,
   University,
@@ -24,7 +25,7 @@ import {
   type ArticleContentSuggestionField,
   type ArticleOptimizationInput,
 } from "@/lib/article-ai-suggestions";
-import { getArabicApiFieldErrors, normalizeApiError } from "@/lib/api-client/error";
+import { getApiErrorCode, getArabicApiFieldErrors, normalizeApiError } from "@/lib/api-client/error";
 import {
   ArticleContentSuggestionPreview,
 } from "@/components/content/article-ai-suggestions";
@@ -55,10 +56,11 @@ import {
   initialContentValues,
   toContentPatch,
   toContentPayload,
+  withDeterministicArticleSeo,
   type ContentFormValues,
   validateContentValues,
 } from "@/lib/content-form";
-import { articleSlugFallback } from "@/lib/article-slug";
+import { articleSlugConflictFallback, articleSlugFallback } from "@/lib/article-slug";
 import { StaleContentSessionError } from "@/lib/content-session";
 import { contentErrorFieldName, contentSaveErrorMessage } from "@/lib/content-save-feedback";
 import { focusFirstInvalidField } from "@/lib/form-error-navigation";
@@ -453,7 +455,7 @@ export function ContentFormPage({
     setArticleAiBusy(true);
     setArticleAiError(undefined);
     try {
-      const suggestion = await contentSuggestions.generate(input, controller.signal);
+      const suggestion = await contentSuggestions.generate(input, { signal: controller.signal });
       if (!controller.signal.aborted && sameArticleOptimizationInput(input, articleOptimizationInput(form.getValues()))) {
         setContentSuggestion({ articleId: id ?? "new", original: input, suggestion, decisions: {} });
       }
@@ -546,7 +548,7 @@ export function ContentFormPage({
     return () => window.removeEventListener("beforeunload", warn);
   }, [formState.isDirty]);
 
-  async function submit(values: ContentFormValues) {
+  async function submit(values: ContentFormValues, options?: { seoMode?: "deterministic" }) {
     setSubmitError(undefined);
     if (!id && resource === "universities" && !String(values.slug ?? "").trim()) {
       const generated = universitySlugFallback(values.officialName);
@@ -635,17 +637,22 @@ export function ContentFormPage({
           ? articleOptimizationInput(initialContentValues("articles", detail.data as Article))
           : undefined;
         const needsSeo = !persistedInput || !sameArticleOptimizationInput(optimizationInput, persistedInput);
-        if (needsSeo) {
+        if (needsSeo && options?.seoMode !== "deterministic") {
           articleAiRequestRef.current = "seo";
           setArticleAiBusy(true);
           try {
-            const seo = await seoSuggestions.generate(optimizationInput);
+            const seo = await seoSuggestions.generate(optimizationInput, { includeSlug: !id });
             // A suggestion is valid only for the exact content snapshot that will be persisted.
             if (!sameArticleOptimizationInput(optimizationInput, articleOptimizationInput(form.getValues()))) {
               setSubmitError("تغيّر محتوى المقال أثناء توليد SEO. راجع التعديلات ثم اضغط حفظ مرة أخرى.");
               return;
             }
-            valuesForPersistence = { ...values, seoTitleAr: seo.seoTitleAr, seoDescriptionAr: seo.seoDescriptionAr };
+            valuesForPersistence = {
+              ...values,
+              ...(!id && seo.slug ? { slug: seo.slug } : {}),
+              seoTitleAr: seo.seoTitleAr,
+              seoDescriptionAr: seo.seoDescriptionAr,
+            };
           } catch (error) {
             if (error instanceof StaleContentSessionError) return;
             setPendingArticleSave({ values: { ...values } });
@@ -657,14 +664,29 @@ export function ContentFormPage({
           }
         }
       }
-      const payload =
+      const contentPayload =
         id && detail.data
           ? toContentPatch(resource, valuesForPersistence, detail.data as ContentRecord, {
               statusChanged: Boolean(formState.dirtyFields.status),
             })
           : toContentPayload(resource, valuesForPersistence);
-      if (id) await update.mutateAsync({ id, input: payload });
-      else await create.mutateAsync(payload);
+      const payload =
+        resource === "articles" && options?.seoMode === "deterministic"
+          ? withDeterministicArticleSeo(contentPayload as ArticleInput)
+          : contentPayload;
+      if (id) {
+        await update.mutateAsync({ id, input: payload });
+      } else {
+        try {
+          await create.mutateAsync(payload);
+        } catch (error) {
+          if (resource !== "articles" || getApiErrorCode(error) !== "SLUG_CONFLICT") throw error;
+          const articlePayload = payload as ArticleInput;
+          const slug = articleSlugConflictFallback(articlePayload.slug, values.titleAr, values.titleEn);
+          if (slug.length < 2) throw error;
+          await create.mutateAsync({ ...articlePayload, slug });
+        }
+      }
       router.replace(`/admin/${resource}`);
     } catch (error) {
       if (error instanceof StaleContentSessionError) return;
@@ -1038,7 +1060,7 @@ export function ContentFormPage({
         noValidate
         onSubmit={(event) => {
           clearErrors();
-          void handleSubmit(submit)(event);
+          void handleSubmit((values) => submit(values))(event);
         }}
         className="space-y-8 rounded-2xl border border-[var(--line)] bg-white p-5 pb-[calc(6rem+env(safe-area-inset-bottom))] shadow-[var(--shadow-card)] sm:p-7"
       >
@@ -1324,14 +1346,14 @@ export function ContentFormPage({
               <button type="button" onClick={() => { setSeoFailure(undefined); void submit(form.getValues()); }} className="min-h-10 cursor-pointer rounded-xl bg-[var(--navy)] px-4 text-xs font-bold text-white hover:bg-[var(--navy-light)]">
                 إعادة المحاولة
               </button>
-              <button type="button" disabled title="لا يعرّف العقد المنشور آلية توليد SEO عادية يمكن للواجهة استدعاؤها." className="min-h-10 cursor-not-allowed rounded-xl border border-[var(--line)] bg-slate-100 px-4 text-xs font-semibold text-[var(--muted)] opacity-70">
+              <button type="button" onClick={() => { setSeoFailure(undefined); setPendingArticleSave(undefined); void submit(form.getValues(), { seoMode: "deterministic" }); }} className="min-h-10 cursor-pointer rounded-xl border border-[var(--line)] bg-white px-4 text-xs font-semibold text-[var(--navy)] hover:bg-slate-50">
                 المتابعة بالتوليد العادي بدون ذكاء اصطناعي
               </button>
               <button type="button" onClick={() => { setSeoFailure(undefined); setPendingArticleSave(undefined); }} className="min-h-10 cursor-pointer rounded-xl border border-[var(--line)] bg-white px-4 text-xs font-semibold text-[var(--navy)] hover:bg-slate-50">
                 إلغاء الحفظ
               </button>
             </div>
-            <p className="mt-3 text-xs leading-5 text-amber-800">التوليد العادي غير متاح حتى يضيف Backend آلية موثقة له؛ لن تنشئ الواجهة قيم SEO بديلة من تلقاء نفسها.</p>
+            <p className="mt-3 text-xs leading-5 text-[var(--muted)]">يُنشئ الخادم بيانات SEO من المحتوى الحالي دون استدعاء Gemini.</p>
           </div>
         </div>
       ) : null}

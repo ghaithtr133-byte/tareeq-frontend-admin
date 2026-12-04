@@ -39,6 +39,26 @@ export function submissionErrorMessage(error: unknown): string {
   }) ?? "تعذّر إتمام الطلب. أعد المحاولة لاحقًا.";
 }
 
+/** Serializes a destructive request so a repeated click cannot replay it. */
+export async function runSubmissionDeletionOnce(
+  requestInFlight: { current: boolean },
+  pending: boolean,
+  action: () => Promise<void>,
+): Promise<boolean> {
+  if (requestInFlight.current || pending) return false;
+  requestInFlight.current = true;
+  try {
+    await action();
+    return true;
+  } finally {
+    requestInFlight.current = false;
+  }
+}
+
+export function canDismissSubmissionDeletion(pending: boolean, requestInFlight: boolean) {
+  return !pending && !requestInFlight;
+}
+
 /** Only accepts an explicit E.164-style number; never guesses a country code. */
 export function normalizeInternationalPhone(value: string | null): string | null {
   if (!value) return null;

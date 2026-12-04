@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useForm, useWatch } from "react-hook-form";
 
 import type { Country, CountryStudyGuideSectionKey, PublicationStatus } from "@/lib/api-client/content";
-import { arabicApiErrorMessage, getArabicApiFieldErrors, normalizeApiError } from "@/lib/api-client/error";
+import { arabicApiErrorMessage, getApiErrorCode, getArabicApiFieldErrors, normalizeApiError } from "@/lib/api-client/error";
 import { CountryImageCard } from "@/components/content/country-image-card";
 import { ContentHardDeleteDialog } from "@/components/content/content-hard-delete-dialog";
 import { ErrorState, LoadingState } from "@/components/dashboard/states";
@@ -22,13 +22,14 @@ import { useContentDetail } from "@/hook/queries/use-content-queries";
 import { publicationStatusOptions } from "@/lib/content-config";
 import {
   applyCountrySeoDefaults,
+  countryCoverPublicationError,
   initialContentValues,
   toContentPatch,
   toContentPayload,
   validateContentValues,
   type ContentFormValues,
 } from "@/lib/content-form";
-import { COUNTRY_FIELD_FOCUS_ORDER, COUNTRY_SECTION_ANCHORS, resolveAutoCountrySlug } from "@/lib/country-form-helpers";
+import { COUNTRY_FIELD_FOCUS_ORDER, COUNTRY_SECTION_ANCHORS, resolveAutomaticCountryCode, resolveAutoCountrySlug } from "@/lib/country-form-helpers";
 import { StaleContentSessionError } from "@/lib/content-session";
 import { focusFirstInvalidField } from "@/lib/form-error-navigation";
 import { useAdminAccess } from "@/providers/admin-access-provider";
@@ -137,6 +138,26 @@ export function CountryFormPage({ id }: { id?: string }) {
   }, [countryRecord, reset]);
 
   useEffect(() => {
+    const nameAr = typeof watchedNameAr === "string" ? watchedNameAr : "";
+    const nameEn = typeof watchedNameEn === "string" ? watchedNameEn : "";
+    const identityChanged =
+      !countryRecord ||
+      nameAr.trim() !== countryRecord.nameAr ||
+      nameEn.trim() !== (countryRecord.nameEn ?? "");
+    if (!identityChanged) return;
+
+    const resolved = resolveAutomaticCountryCode({
+      nameAr,
+      nameEn,
+      currentCountryCode: getValues("countryCode") as string | null | undefined,
+      identityChanged,
+    });
+    if (String(getValues("countryCode") ?? "") !== resolved) {
+      setValue("countryCode", resolved, { shouldDirty: Boolean(countryRecord) || Boolean(resolved) });
+    }
+  }, [countryRecord, getValues, setValue, watchedNameAr, watchedNameEn]);
+
+  useEffect(() => {
     function warn(event: BeforeUnloadEvent) {
       if (formState.isDirty) event.preventDefault();
     }
@@ -200,6 +221,8 @@ export function CountryFormPage({ id }: { id?: string }) {
     const fallbackVisible = needsSlugFallback && firstKey === "slug";
     const targetId = guideMatch
       ? `countries-studyGuide-${guideMatch[1]}`
+      : firstKey === "countryCover"
+        ? "countries-cover-upload"
       : fallbackVisible
         ? "countries-slug-fallback"
         : `countries-${firstKey}`;
@@ -208,7 +231,11 @@ export function CountryFormPage({ id }: { id?: string }) {
       targetId,
       ...keys.map((key) => {
         const match = /^studyGuideSections(?:\.|\[)(\d+)/.exec(key);
-        return match ? `countries-studyGuide-${match[1]}` : `countries-${key}`;
+        return match
+          ? `countries-studyGuide-${match[1]}`
+          : key === "countryCover"
+            ? "countries-cover-upload"
+            : `countries-${key}`;
       }),
     ]);
   }
@@ -253,6 +280,8 @@ export function CountryFormPage({ id }: { id?: string }) {
       router.replace("/admin/countries");
     } catch (error) {
       if (error instanceof StaleContentSessionError) return;
+      const publicationRequirementsNotMet =
+        getApiErrorCode(error) === "PUBLICATION_REQUIREMENTS_NOT_MET";
       const fieldErrors = getArabicApiFieldErrors(error, {
         imageUrl: "يرجى إدخال رابط صالح للصورة.",
         imageAltAr: "يرجى إدخال النص البديل للصورة.",
@@ -261,9 +290,14 @@ export function CountryFormPage({ id }: { id?: string }) {
       });
       const flatFieldErrors: Record<string, string> = {};
       for (const [name, messages] of Object.entries(fieldErrors)) {
+        if (publicationRequirementsNotMet && (name === "imageUrl" || name === "imageAltAr")) continue;
         const msg = messages[0] ?? "قيمة غير صالحة.";
         flatFieldErrors[name] = msg;
         setError(name, { type: "server", message: msg });
+      }
+      if (publicationRequirementsNotMet) {
+        flatFieldErrors.countryCover = countryCoverPublicationError;
+        setError("countryCover", { type: "server", message: countryCoverPublicationError });
       }
       const normalized = normalizeApiError(error);
       if (normalized.kind !== "cancelled") {
@@ -716,7 +750,14 @@ export function CountryFormPage({ id }: { id?: string }) {
             <CountryImageCard
               manualUrlAvailable={false}
               title="صورة غلاف الدولة"
-              description=""
+              description={
+                currentStatus === "PUBLISHED"
+                  ? "أضف صورة غلاف أو نصًا بديلاً واحدًا على الأقل قبل النشر."
+                  : "اختيارية في المسودة."
+              }
+              sectionRequired={currentStatus === "PUBLISHED"}
+              uploadControlId="countries-cover-upload"
+              sectionError={errors.countryCover?.message}
               // description="الصورة الرئيسية لبطاقة الدولة وأعلى صفحة الوجهة (نسبة أفقية واضحة)."
               urlFieldId="countries-imageUrl"
               altFieldId="countries-imageAltAr"

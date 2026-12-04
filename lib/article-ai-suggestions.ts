@@ -25,8 +25,11 @@ const seoSuggestionSchema = z.object({
   data: z.object({
     seoTitleAr: z.string().min(1).max(120),
     seoDescriptionAr: z.string().min(1).max(320),
+    slug: z.string().optional(),
   }),
 });
+
+const articleSlugSchema = z.string().min(2).max(120).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 
 /** The deployed unsaved-article suggestion routes accept only these three fields. */
 export const articleOptimizationInputSchema = z.object({
@@ -36,7 +39,7 @@ export const articleOptimizationInputSchema = z.object({
 }).strict();
 
 export type ArticleContentSuggestion = z.infer<typeof contentSuggestionSchema>["data"];
-export type ArticleSeoSuggestion = z.infer<typeof seoSuggestionSchema>["data"];
+export type ArticleSeoSuggestion = Omit<z.infer<typeof seoSuggestionSchema>["data"], "slug"> & { slug?: string };
 export type ArticleContentSuggestionField = "titleAr" | "summaryAr" | "bodyAr";
 export type ArticleOptimizationInput = z.infer<typeof articleOptimizationInputSchema>;
 export type ArticleContentSnapshot = ArticleOptimizationInput;
@@ -50,7 +53,9 @@ export function parseArticleContentSuggestion(payload: unknown): ArticleContentS
 }
 
 export function parseArticleSeoSuggestion(payload: unknown): ArticleSeoSuggestion {
-  return seoSuggestionSchema.parse(payload).data;
+  const suggestion = seoSuggestionSchema.parse(payload).data;
+  const parsedSlug = articleSlugSchema.safeParse(suggestion.slug);
+  return parsedSlug.success ? suggestion : { seoTitleAr: suggestion.seoTitleAr, seoDescriptionAr: suggestion.seoDescriptionAr };
 }
 
 /** Validates and clones the exact final content snapshot sent to Gemini. */

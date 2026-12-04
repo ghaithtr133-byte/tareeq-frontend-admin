@@ -176,6 +176,14 @@ export const contentDefinitions: Record<
         maxLength: 20000,
         uiHidden: true,
       },
+      {
+        name: "countryCode",
+        label: "رمز الدولة (ISO)",
+        kind: "text",
+        maxLength: 2,
+        nullable: true,
+        uiHidden: true,
+      },
       ...imageFields,
       {
         name: "overviewImageUrl",

@@ -5,13 +5,13 @@ import { QueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client/client";
 import { getApiFieldErrors, normalizeApiError } from "@/lib/api-client/error";
 import { queryKeys } from "@/lib/api-client/query-keys";
-import { generalInquirySchema, serializeSubmissionParams, studentApplicationSchema, submissionApi, submissionStatusUpdateSchema } from "@/lib/api-client/submissions";
-import { cacheSubmissionUpdate } from "@/hook/mutations/use-submission-mutation";
-import { parseSubmissionFilters, submissionChanges, submissionErrorMessage } from "@/lib/submissions";
+import { generalInquirySchema, serializeSubmissionParams, studentApplicationSchema, submissionApi, submissionDeletionConfirmationSchema, submissionStatusUpdateSchema } from "@/lib/api-client/submissions";
+import { cacheSubmissionDeletion, cacheSubmissionUpdate, canDeleteSubmission } from "@/hook/mutations/use-submission-mutation";
+import { canDismissSubmissionDeletion, parseSubmissionFilters, runSubmissionDeletionOnce, submissionChanges, submissionErrorMessage } from "@/lib/submissions";
 import { applicationFixture, inquiryFixture } from "./fixtures/submissions";
 import { clearPrivateAdminCache } from "@/lib/admin-session-cache";
 
-test("six submission endpoints map exact methods, filters, envelopes, JSON and credentials", async () => {
+test("submission endpoints map exact methods, filters, envelopes, JSON and credentials", async () => {
   const original = apiClient.defaults.adapter;
   const calls: Array<{ method?: string; url?: string; params: unknown; data: unknown }> = [];
   apiClient.defaults.adapter = async (config) => {
@@ -19,8 +19,9 @@ test("six submission endpoints map exact methods, filters, envelopes, JSON and c
     assert.equal(config.withCredentials, true);
     const record = config.url?.includes("applications") ? applicationFixture : inquiryFixture;
     const isList = config.url === "/admin/applications" || config.url === "/admin/inquiries";
-    if (config.method === "patch") assert.equal(config.headers.get("Content-Type"), "application/json");
-    return { config, status: 200, statusText: "OK", headers: {}, data: { success: true, data: isList ? { items: [record], pagination: { page: 2, limit: 12, total: 13, totalPages: 2 } } : record } };
+    if (config.method === "patch" || config.method === "delete") assert.equal(config.headers.get("Content-Type"), "application/json");
+    const data = config.method === "delete" ? { id: config.url?.split("/").at(-1) } : isList ? { items: [record], pagination: { page: 2, limit: 12, total: 13, totalPages: 2 } } : record;
+    return { config, status: 200, statusText: "OK", headers: {}, data: { success: true, data } };
   };
   try {
     for (const resource of ["applications", "inquiries"] as const) {
@@ -28,12 +29,14 @@ test("six submission endpoints map exact methods, filters, envelopes, JSON and c
       assert.equal(list.pagination.totalPages, 2);
       assert.deepEqual(await submissionApi.get(resource, applicationFixture.id), list.items[0]);
       await submissionApi.update(resource, applicationFixture.id, { internalNote: null });
+      assert.deepEqual(await submissionApi.delete(resource, applicationFixture.id), { id: applicationFixture.id });
     }
   } finally { apiClient.defaults.adapter = original; }
-  assert.deepEqual(calls.map((call) => `${call.method} ${call.url}`), ["applications", "inquiries"].flatMap((r) => [`get /admin/${r}`, `get /admin/${r}/${applicationFixture.id}`, `patch /admin/${r}/${applicationFixture.id}/status`]));
+  assert.deepEqual(calls.map((call) => `${call.method} ${call.url}`), ["applications", "inquiries"].flatMap((r) => [`get /admin/${r}`, `get /admin/${r}/${applicationFixture.id}`, `patch /admin/${r}/${applicationFixture.id}/status`, `delete /admin/${r}/${applicationFixture.id}`]));
   assert.deepEqual(calls[0].params, { page: 2, limit: 12, status: "NEW", sort: "updated", applicationType: "SCHOLARSHIP_ASSISTANCE" });
-  assert.deepEqual(calls[3].params, { page: 2, limit: 12, status: "NEW", sort: "updated" });
+  assert.deepEqual(calls[4].params, { page: 2, limit: 12, status: "NEW", sort: "updated" });
   assert.equal(calls[2].data, '{"internalNote":null}');
+  assert.equal(calls[3].data, '{"confirmation":"DELETE"}');
 });
 
 test("filter defaults, allowlists, limits, and nullable response fields follow the schemas", () => {
@@ -61,6 +64,7 @@ test("invalid IDs and patches never reach the transport", async () => {
   try {
     await assert.rejects(submissionApi.get("applications", "invalid"));
     await assert.rejects(submissionApi.update("inquiries", inquiryFixture.id, {}));
+    await assert.rejects(submissionApi.delete("applications", "invalid"));
     assert.equal(calls, 0);
   } finally { apiClient.defaults.adapter = original; }
 });
@@ -81,9 +85,51 @@ test("mutation cache refresh targets this resource and cannot repopulate after l
   clearPrivateAdminCache(client);
   await cacheSubmissionUpdate(client, "applications", applicationFixture, id);
   assert.equal(client.getQueryData(queryKeys.admin.submissions.detail("applications", applicationFixture.id)), undefined);
+  client.setQueryData(queryKeys.session, { id });
+  client.setQueryData(listKey, { items: [] });
+  client.setQueryData(otherKey, { items: [] });
+  client.setQueryData(queryKeys.admin.submissions.detail("applications", applicationFixture.id), applicationFixture);
+  await cacheSubmissionDeletion(client, "applications", applicationFixture.id, id);
+  assert.equal(client.getQueryData(queryKeys.admin.submissions.detail("applications", applicationFixture.id)), undefined);
+  assert.equal(client.getQueryState(listKey)?.isInvalidated, true);
+  assert.equal(client.getQueryState(otherKey)?.isInvalidated, false);
   client.clear();
   await cacheSubmissionUpdate(client, "applications", applicationFixture, id);
   assert.equal(client.getQueryCache().getAll().length, 0);
+});
+
+test("submission deletion accepts only the documented confirmation and is SUPER_ADMIN-only", () => {
+  assert.equal(submissionDeletionConfirmationSchema.safeParse({ confirmation: "DELETE" }).success, true);
+  assert.equal(submissionDeletionConfirmationSchema.safeParse({ confirmation: "delete" }).success, false);
+  assert.equal(submissionDeletionConfirmationSchema.safeParse({ confirmation: "DELETE", extra: true }).success, false);
+  assert.equal(canDeleteSubmission("SUPER_ADMIN"), true);
+  assert.equal(canDeleteSubmission("ADMIN"), false);
+  assert.equal(canDeleteSubmission(undefined), false);
+});
+
+test("submission deletion serializes duplicate clicks and preserves cancellation for the caller", async () => {
+  assert.equal(canDismissSubmissionDeletion(false, false), true);
+  assert.equal(canDismissSubmissionDeletion(true, false), false);
+  assert.equal(canDismissSubmissionDeletion(false, true), false);
+  const guard = { current: false };
+  let runs = 0;
+  let release: (() => void) | undefined;
+  const first = runSubmissionDeletionOnce(guard, false, async () => {
+    runs++;
+    await new Promise<void>((resolve) => { release = resolve; });
+  });
+  assert.equal(await runSubmissionDeletionOnce(guard, false, async () => { runs++; }), false);
+  release?.();
+  assert.equal(await first, true);
+  assert.equal(runs, 1);
+
+  const original = apiClient.defaults.adapter;
+  let calls = 0;
+  apiClient.defaults.adapter = async () => { calls++; throw new CanceledError(); };
+  try {
+    await assert.rejects(submissionApi.delete("inquiries", inquiryFixture.id), (error) => normalizeApiError(error).kind === "cancelled");
+    assert.equal(calls, 1);
+  } finally { apiClient.defaults.adapter = original; }
 });
 
 test("documented submission errors, field validation, network and cancellation remain distinguishable", async () => {
@@ -94,7 +140,8 @@ test("documented submission errors, field validation, network and cancellation r
       let calls = 0;
       apiClient.defaults.adapter = async () => { calls++; throw cause; };
       await assert.rejects(submissionApi.update("applications", applicationFixture.id, { status: "IN_REVIEW" }), (error) => error === cause);
-      assert.equal(calls, 1);
+      await assert.rejects(submissionApi.delete("applications", applicationFixture.id), (error) => error === cause);
+      assert.equal(calls, 2);
       assert.equal(normalizeApiError(cause).status, status);
       assert.deepEqual(getApiFieldErrors(cause), { internalNote: ["Too long"] });
       assert.ok(submissionErrorMessage(cause).length);

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { getArabicApiFieldErrors } from "@/lib/api-client/error";
 import {
@@ -26,6 +27,8 @@ import {
   whatsappUrl,
 } from "@/lib/submissions";
 import { useAdminAccess } from "@/providers/admin-access-provider";
+import { canDeleteSubmission } from "@/hook/mutations/use-submission-mutation";
+import { SubmissionDeleteDialog } from "./submission-delete-dialog";
 import {
   CalendarIcon,
   CheckIcon,
@@ -393,11 +396,14 @@ export function SubmissionDetailPage({
   id: string;
   returnSearchParams?: string;
 }) {
-  const { mockEnabled } = useAdminAccess();
+  const router = useRouter();
+  const access = useAdminAccess();
+  const { mockEnabled } = access;
   const detail = useSubmissionDetail(resource, id);
   const record = detail.data;
   const validId = isSubmissionId(id);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const listHref = `/admin/${resource}${returnSearchParams ? `?${returnSearchParams}` : ""}`;
 
   function confirmLeave(event: React.MouseEvent<HTMLAnchorElement>) {
@@ -422,6 +428,12 @@ export function SubmissionDetailPage({
               {resource === "applications" ? "تفاصيل طلب التقديم" : "تفاصيل الاستفسار"}
             </h2>
             {record ? <SubmissionStatusBadge status={record.status} /> : null}
+            {record && canDeleteSubmission(access.user?.role) ? (
+              <button type="button" onClick={() => setDeleteOpen(true)} className="inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 text-xs font-semibold text-red-700 transition-colors hover:bg-red-50">
+                <TrashIcon className="size-3.5" />
+                حذف نهائي
+              </button>
+            ) : null}
           </div>
       </div>
 
@@ -519,6 +531,14 @@ export function SubmissionDetailPage({
             />
           </div>
         </div>
+      ) : null}
+      {record && deleteOpen ? (
+        <SubmissionDeleteDialog
+          resource={resource}
+          record={record}
+          onClose={() => setDeleteOpen(false)}
+          onDeleted={() => router.replace(listHref)}
+        />
       ) : null}
     </section>
   );

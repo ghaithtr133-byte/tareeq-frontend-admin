@@ -58,6 +58,7 @@ export const submissionStatusUpdateSchema = z.object({
   internalNote: z.string().max(5000, "الحد الأقصى للملاحظة 5000 حرف.").nullable().optional(),
 }).strict().refine((input) => input.status !== undefined || input.internalNote !== undefined, "اختر تغييرًا قبل الحفظ.");
 export type SubmissionStatusUpdateRequest = z.infer<typeof submissionStatusUpdateSchema>;
+export const submissionDeletionConfirmationSchema = z.object({ confirmation: z.literal("DELETE") }).strict();
 const paginationSchema = z.object({ page: z.number().int(), limit: z.number().int(), total: z.number().int(), totalPages: z.number().int() });
 export type SubmissionList<T> = { items: T[]; pagination: z.infer<typeof paginationSchema> };
 
@@ -88,6 +89,14 @@ export const submissionApi = {
     const payload = submissionStatusUpdateSchema.parse(input);
     const response = await apiClient.patch(`/admin/${resource}/${id}/status`, payload, { headers: { "Content-Type": "application/json" } });
     return parseRecord(resource, response.data);
+  },
+  async delete<K extends SubmissionResource>(resource: K, id: string): Promise<{ id: string }> {
+    uuid.parse(id);
+    const response = await apiClient.delete(`/admin/${resource}/${id}`, {
+      data: submissionDeletionConfirmationSchema.parse({ confirmation: "DELETE" }),
+      headers: { "Content-Type": "application/json" },
+    });
+    return z.object({ success: z.literal(true), data: z.object({ id: uuid }) }).parse(response.data).data;
   },
 };
 

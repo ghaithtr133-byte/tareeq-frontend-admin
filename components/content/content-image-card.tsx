@@ -23,6 +23,11 @@ export interface ContentImageCardProps {
   resource?: MediaResource;
   title: string;
   description: string;
+  /** The image area, rather than either individual value, has a requirement. */
+  sectionRequired?: boolean;
+  /** Focusable upload/drop area used for form-level image requirements. */
+  uploadControlId?: string;
+  sectionError?: string;
   urlFieldId: string;
   altFieldId: string;
   urlValue: string;
@@ -50,6 +55,9 @@ export function ContentImageCard({
   resource = "countries",
   title,
   description,
+  sectionRequired = false,
+  uploadControlId,
+  sectionError,
   urlFieldId,
   altFieldId,
   urlValue,
@@ -184,12 +192,14 @@ export function ContentImageCard({
   }
 
   return (
-    <div className="flex flex-col justify-between gap-3.5 rounded-xl border border-[var(--line)] bg-[var(--surface-subtle)]/60 p-4">
+    <div className={`flex flex-col justify-between gap-3.5 rounded-xl border bg-[var(--surface-subtle)]/60 p-4 ${sectionError ? "border-red-500" : "border-[var(--line)]"}`}>
       <div className="space-y-3">
         {/* Card Header */}
         <div className="flex flex-wrap items-start justify-between gap-2.5">
           <div className="min-w-0">
-            <h4 className="text-[15px] font-bold text-[var(--navy)]">{title}</h4>
+            <h4 className="text-[15px] font-bold text-[var(--navy)]">
+              {title}{sectionRequired ? <span className="text-red-700"> *</span> : null}
+            </h4>
             <p className="mt-0.5 text-[14px] leading-6 text-[var(--muted)]">{description}</p>
           </div>
           {displayUrl ? (
@@ -282,9 +292,11 @@ export function ContentImageCard({
           </div>
         ) : (
           <div
+            id={uploadControlId}
             role="button"
             tabIndex={uploadDisabled ? -1 : 0}
             aria-disabled={uploadDisabled}
+            aria-describedby={sectionError && uploadControlId ? `${uploadControlId}-error` : undefined}
             onClick={() => {
               if (!uploadDisabled) fileInputRef.current?.click();
             }}
@@ -336,6 +348,12 @@ export function ContentImageCard({
             ) : null}
           </div>
         )}
+
+        {sectionError && uploadControlId ? (
+          <p id={`${uploadControlId}-error`} role="alert" className="text-[13px] font-medium text-red-700">
+            {sectionError}
+          </p>
+        ) : null}
 
         {/* Upload progress / feedback */}
         {uploading ? (

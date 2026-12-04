@@ -20,9 +20,14 @@ export const articleAiApi = {
   },
   async seoSuggestions(
     input: ArticleOptimizationInput,
-    config?: Pick<AxiosRequestConfig, "signal">,
+    config?: Pick<AxiosRequestConfig, "signal"> & { includeSlug?: boolean },
   ): Promise<ArticleSeoSuggestion> {
-    const response = await apiClient.post<unknown>("/admin/articles/seo-suggestions", input, config);
+    const { includeSlug, ...requestConfig } = config ?? {};
+    const response = await apiClient.post<unknown>(
+      "/admin/articles/seo-suggestions",
+      includeSlug ? { ...input, includeSlug: true } : input,
+      requestConfig,
+    );
     return parseArticleSeoSuggestion(response.data);
   },
 };

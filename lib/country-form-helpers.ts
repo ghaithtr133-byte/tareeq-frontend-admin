@@ -92,6 +92,32 @@ const RAW_ARABIC_COUNTRY_SLUGS: ReadonlyArray<readonly [aliases: readonly string
   [["جنوب افريقيا"], "south-africa"],
 ];
 
+/** ISO 3166-1 alpha-2 codes for the destinations represented by the supported Country catalog. */
+const COUNTRY_CODE_BY_SLUG: Readonly<Record<string, string>> = {
+  egypt: "EG", turkey: "TR", jordan: "JO", "saudi-arabia": "SA", "united-arab-emirates": "AE",
+  qatar: "QA", kuwait: "KW", bahrain: "BH", oman: "OM", morocco: "MA", tunisia: "TN", algeria: "DZ",
+  lebanon: "LB", iraq: "IQ", palestine: "PS", syria: "SY", yemen: "YE", sudan: "SD", libya: "LY",
+  mauritania: "MR", germany: "DE", "united-kingdom": "GB", "united-states": "US", canada: "CA",
+  france: "FR", italy: "IT", spain: "ES", malaysia: "MY", china: "CN", japan: "JP", "south-korea": "KR",
+  australia: "AU", "new-zealand": "NZ", russia: "RU", poland: "PL", hungary: "HU", netherlands: "NL",
+  belgium: "BE", austria: "AT", switzerland: "CH", sweden: "SE", norway: "NO", denmark: "DK", finland: "FI",
+  ireland: "IE", portugal: "PT", greece: "GR", "czech-republic": "CZ", romania: "RO", bulgaria: "BG",
+  ukraine: "UA", georgia: "GE", azerbaijan: "AZ", cyprus: "CY", malta: "MT", singapore: "SG", indonesia: "ID",
+  india: "IN", pakistan: "PK", thailand: "TH", vietnam: "VN", philippines: "PH", slovakia: "SK", slovenia: "SI",
+  croatia: "HR", serbia: "RS", lithuania: "LT", latvia: "LV", estonia: "EE", luxembourg: "LU", brazil: "BR",
+  argentina: "AR", mexico: "MX", "south-africa": "ZA",
+};
+
+const ENGLISH_COUNTRY_SLUG_ALIASES: Readonly<Record<string, string>> = {
+  usa: "united-states",
+  "united-states-of-america": "united-states",
+  uk: "united-kingdom",
+  "great-britain": "united-kingdom",
+  england: "united-kingdom",
+  czechia: "czech-republic",
+  "russian-federation": "russia",
+};
+
 const ARABIC_COUNTRY_SLUG_MAP: ReadonlyMap<string, string> = new Map(
   RAW_ARABIC_COUNTRY_SLUGS.flatMap(([aliases, slug]) =>
     aliases.map((alias) => [normalizeArabicLookupKey(alias), slug] as const),
@@ -140,6 +166,40 @@ export function lookupArabicCountrySlug(nameAr?: string | null): string | null {
   }
 
   return null;
+}
+
+/** Resolves catalogued Arabic/English country names without guessing from arbitrary text. */
+export function countryCodeFromNames({
+  nameAr,
+  nameEn,
+}: {
+  nameAr?: string | null;
+  nameEn?: string | null;
+}): string | null {
+  const arabicSlug = lookupArabicCountrySlug(nameAr);
+  const englishCandidate = normalizeEnglishToSlug(nameEn);
+  const englishSlug = englishCandidate ? ENGLISH_COUNTRY_SLUG_ALIASES[englishCandidate] ?? englishCandidate : null;
+  const arabicCode = arabicSlug ? COUNTRY_CODE_BY_SLUG[arabicSlug] : undefined;
+  const englishCode = englishSlug ? COUNTRY_CODE_BY_SLUG[englishSlug] : undefined;
+
+  if (arabicCode && englishCode && arabicCode !== englishCode) return null;
+  return arabicCode ?? englishCode ?? null;
+}
+
+/** Keeps a stored code unless the administrator changes the country identity. */
+export function resolveAutomaticCountryCode({
+  nameAr,
+  nameEn,
+  currentCountryCode,
+  identityChanged,
+}: {
+  nameAr?: string | null;
+  nameEn?: string | null;
+  currentCountryCode?: string | null;
+  identityChanged: boolean;
+}): string {
+  if (!identityChanged) return currentCountryCode?.trim() ?? "";
+  return countryCodeFromNames({ nameAr, nameEn }) ?? "";
 }
 
 export type SlugResolutionSource = "locked" | "manual" | "nameEn" | "dictionary" | "none";

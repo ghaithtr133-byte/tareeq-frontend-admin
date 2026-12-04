@@ -22,7 +22,8 @@ import {
   type SubmissionSearchParams,
 } from "@/lib/submissions";
 import { useAdminAccess } from "@/providers/admin-access-provider";
-import { ChevronDownIcon, RotateCcwIcon } from "@/components/ui/admin-icons";
+import { canDeleteSubmission } from "@/hook/mutations/use-submission-mutation";
+import { ChevronDownIcon, RotateCcwIcon, TrashIcon } from "@/components/ui/admin-icons";
 import { SortableTableHeader } from "@/components/ui/sortable-table-header";
 import { NumberedPagination } from "@/components/ui/numbered-pagination";
 import { activateRecordNavigation } from "@/components/ui/record-navigation";
@@ -33,6 +34,7 @@ import {
   submissionControlClass,
   submissionDate,
 } from "./submission-ui";
+import { SubmissionDeleteDialog } from "./submission-delete-dialog";
 
 function useDesktopLayout() {
   const [desktop, setDesktop] = useState<boolean | undefined>();
@@ -55,7 +57,10 @@ export function SubmissionListPage({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { mockEnabled } = useAdminAccess();
+  const access = useAdminAccess();
+  const { mockEnabled } = access;
+  const [deleteTarget, setDeleteTarget] = useState<Submission>();
+  const canDelete = canDeleteSubmission(access.user?.role);
   const desktop = useDesktopLayout();
   const sentinelRef = useRef<HTMLDivElement>(null);
   const parsedFilters = parseSubmissionFilters(resource, searchParams);
@@ -287,6 +292,7 @@ export function SubmissionListPage({
                         onSort={() => patchFilters({ sort: "updated" })}
                         className="hidden px-4 py-3.5 lg:table-cell"
                       />
+                      {canDelete ? <th scope="col" className="w-px px-4 py-3.5 whitespace-nowrap">الإجراءات</th> : null}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--line)]">
@@ -322,6 +328,24 @@ export function SubmissionListPage({
                         <td className="px-4 py-3.5 text-xs text-[var(--muted)] tabular-nums whitespace-nowrap">
                           {submissionDate(item.updatedAt)}
                         </td>
+                        {canDelete ? (
+                          <td className="w-px px-4 py-3.5">
+                            <button
+                              type="button"
+                              onClick={(event) => {
+                                event.preventDefault();
+                                event.stopPropagation();
+                                setDeleteTarget(item);
+                              }}
+                              onKeyDown={(event) => event.stopPropagation()}
+                              aria-label={`حذف ${item.fullName} نهائيًا`}
+                              title="حذف نهائي"
+                              className="inline-flex size-9 cursor-pointer items-center justify-center rounded-lg border border-red-200 bg-white text-red-700 transition-colors hover:bg-red-50"
+                            >
+                              <TrashIcon className="size-4" />
+                            </button>
+                          </td>
+                        ) : null}
                       </tr>
                     ))}
                   </tbody>
@@ -355,6 +379,22 @@ export function SubmissionListPage({
                     </div>
                     <div className="flex items-center justify-between gap-3 border-t border-[var(--line)] pt-3 text-xs text-[var(--muted)]">
                       <span className="tabular-nums">{submissionDate(item.createdAt)}</span>
+                      {canDelete ? (
+                        <button
+                          type="button"
+                          onClick={(event) => {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            setDeleteTarget(item);
+                          }}
+                          onKeyDown={(event) => event.stopPropagation()}
+                          aria-label={`حذف ${item.fullName} نهائيًا`}
+                          title="حذف نهائي"
+                          className="inline-flex size-9 cursor-pointer items-center justify-center rounded-lg border border-red-200 bg-white text-red-700 transition-colors hover:bg-red-50"
+                        >
+                          <TrashIcon className="size-4" />
+                        </button>
+                      ) : null}
                     </div>
                   </article>
                 ))}
@@ -405,6 +445,14 @@ export function SubmissionListPage({
           ) : null}
         </>
       )}
+      {deleteTarget ? (
+        <SubmissionDeleteDialog
+          resource={resource}
+          record={deleteTarget}
+          onClose={() => setDeleteTarget(undefined)}
+          onDeleted={() => setDeleteTarget(undefined)}
+        />
+      ) : null}
     </section>
   );
 }

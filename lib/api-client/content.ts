@@ -237,7 +237,7 @@ export type ArticleHardDeleteResult = ContentHardDeleteResult;
 export type ArticleHardDeleteConflict = ContentHardDeleteConflict;
 
 export interface CountryInput {
-  overviewImageUrl?: string | null; overviewImageAltAr?: string | null; studyLanguageAr?: string | null; tuitionSummaryAr?: string | null; admissionSummaryAr?: string | null; applicationDatesSummaryAr?: string | null;
+  countryCode?: string | null; overviewImageUrl?: string | null; overviewImageAltAr?: string | null; studyLanguageAr?: string | null; tuitionSummaryAr?: string | null; admissionSummaryAr?: string | null; applicationDatesSummaryAr?: string | null;
   studyGuideSections?: CountryStudyGuideSectionInput[];
   nameAr?: string; nameEn?: string; introductionAr?: string; introductionEn?: string; detailsAr?: string; detailsEn?: string;
   imageUrl?: string; imageAltAr?: string; imageAltEn?: string; slug?: string; featured?: boolean;
@@ -267,7 +267,7 @@ export interface ArticleInput {
   scholarshipIds?: string[];
   titleAr?: string; titleEn?: string; summaryAr?: string; summaryEn?: string; bodyAr?: ArticleRichTextBlock[]; bodyEn?: ArticleRichTextBlock[] | null;
   coverImageUrl?: string; coverImageAltAr?: string; coverImageAltEn?: string; countryId?: string | null; universityId?: string | null;
-  scholarshipId?: string | null; slug?: string; featured?: boolean; status?: PublicationStatus; seoTitleAr?: string; seoDescriptionAr?: string;
+  scholarshipId?: string | null; slug?: string; featured?: boolean; status?: PublicationStatus; seoMode?: "deterministic"; seoTitleAr?: string; seoDescriptionAr?: string;
 }
 
 export interface BaseListParams {

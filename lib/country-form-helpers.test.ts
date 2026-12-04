@@ -5,8 +5,10 @@ import {
   COUNTRY_ADVANCED_FIELD_NAMES,
   COUNTRY_SECTION_ANCHORS,
   COUNTRY_SLUG_REGEX,
+  countryCodeFromNames,
   lookupArabicCountrySlug,
   normalizeEnglishToSlug,
+  resolveAutomaticCountryCode,
   resolveAutoCountrySlug,
   suggestCountrySeoDescription,
   suggestCountrySeoTitle,
@@ -36,6 +38,21 @@ test("lookupArabicCountrySlug and normalizeEnglishToSlug return null rather than
   assert.equal(normalizeEnglishToSlug("   "), null);
   assert.equal(normalizeEnglishToSlug("United States & Canada"), "united-states-and-canada");
   assert.equal(normalizeEnglishToSlug("Czech Republic!!"), "czech-republic");
+});
+
+test("country codes are resolved only from matching catalogued Arabic or English names", () => {
+  assert.equal(countryCodeFromNames({ nameAr: "الأردن" }), "JO");
+  assert.equal(countryCodeFromNames({ nameEn: "Turkey" }), "TR");
+  assert.equal(countryCodeFromNames({ nameAr: "الإمارات العربية المتحدة", nameEn: "United Arab Emirates" }), "AE");
+  assert.equal(countryCodeFromNames({ nameAr: "الأردن", nameEn: "Turkey" }), null);
+  assert.equal(countryCodeFromNames({ nameAr: "وجهة تجريبية" }), null);
+});
+
+test("automatic country-code updates preserve stored codes until the country identity changes", () => {
+  assert.equal(resolveAutomaticCountryCode({ nameAr: "الأردن", identityChanged: true }), "JO");
+  assert.equal(resolveAutomaticCountryCode({ nameEn: "Turkey", identityChanged: true }), "TR");
+  assert.equal(resolveAutomaticCountryCode({ nameAr: "الأردن", currentCountryCode: "JO", identityChanged: false }), "JO");
+  assert.equal(resolveAutomaticCountryCode({ nameAr: "وجهة تجريبية", currentCountryCode: "JO", identityChanged: true }), "");
 });
 
 test("resolveAutoCountrySlug prefers nameEn, falls back to Arabic dictionary, respects manual lock, and never alters Edit/Published slugs", () => {
@@ -177,7 +194,7 @@ test("Country Create works without English fields and Edit PATCH preserves hidde
   assert.ok(COUNTRY_ADVANCED_FIELD_NAMES.has("slug"));
 });
 
-test("Optional Country image fields are omitted when empty and require Arabic alt text only with an image", () => {
+test("Optional Country cover fields are omitted when empty and image-only values remain valid", () => {
   const values = initialContentValues("countries");
   Object.assign(values, {
     nameAr: "ماليزيا",
@@ -190,10 +207,17 @@ test("Optional Country image fields are omitted when empty and require Arabic al
   const payload = toContentPayload("countries", values);
   assert.equal("imageUrl" in payload, false);
   assert.equal("imageAltAr" in payload, false);
+  assert.equal(payload.countryCode, null);
 
   values.imageUrl = "https://example.com/malaysia.jpg";
-  assert.equal(validateContentValues("countries", values).imageAltAr, "يرجى إدخال النص البديل للصورة.");
+  assert.equal(validateContentValues("countries", values).imageAltAr, undefined);
 
+});
+
+test("Country ISO code is persisted through the documented nullable countryCode field", () => {
+  const values = initialContentValues("countries");
+  values.countryCode = "JO";
+  assert.equal(toContentPayload("countries", values).countryCode, "JO");
 });
 
 test("Country study-guide sections round-trip through the atomic Country payload", () => {

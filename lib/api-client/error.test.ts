@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { AxiosError } from "axios";
 
-import { arabicApiErrorMessage, getArabicApiFieldErrors } from "@/lib/api-client/error";
+import { arabicApiErrorMessage, getApiErrorCode, getArabicApiFieldErrors } from "@/lib/api-client/error";
 
 function responseError(status: number, code = "VALIDATION_ERROR", details: Record<string, unknown> = {}) {
   return new AxiosError("Request failed with status code " + status, undefined, undefined, undefined, {
@@ -34,6 +34,7 @@ test("central Arabic error handling preserves documented conflicts and safe fiel
     arabicApiErrorMessage(responseError(404, "CONTENT_NOT_FOUND"), { notFoundMessage: "تعذّر العثور على المنحة المطلوبة." }),
     "تعذّر العثور على المنحة المطلوبة.",
   );
+  assert.equal(getApiErrorCode(responseError(400, "PUBLICATION_REQUIREMENTS_NOT_MET")), "PUBLICATION_REQUIREMENTS_NOT_MET");
 });
 
 test("central Arabic error handling distinguishes timeout from network failure", () => {

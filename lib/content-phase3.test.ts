@@ -46,6 +46,7 @@ test("settingsChanges requires explicit null clearing and omits unchanged values
     academyNameEn: "Tareeq Academy",
     contactEmail: "info@tareeq.example",
     contactPhone: "+905550001122",
+    whatsappPhone: null,
     addressAr: "إسطنبول",
     addressEn: null,
     facebookUrl: null,

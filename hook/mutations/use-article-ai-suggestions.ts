@@ -8,20 +8,20 @@ import type { ArticleOptimizationInput } from "@/lib/article-ai-suggestions";
 import { assertContentSession, captureContentSession, type ContentSessionContext } from "@/lib/content-session";
 import { useAdminAccess } from "@/providers/admin-access-provider";
 
-type SuggestionRequest = { input: ArticleOptimizationInput; signal?: AbortSignal; context: ContentSessionContext };
+type SuggestionRequest = { input: ArticleOptimizationInput; signal?: AbortSignal; includeSlug?: boolean; context: ContentSessionContext };
 
 function useArticleAiMutation<TResult>(
-  request: (input: ArticleOptimizationInput, signal?: AbortSignal) => Promise<TResult>,
+  request: (input: ArticleOptimizationInput, options?: { signal?: AbortSignal; includeSlug?: boolean }) => Promise<TResult>,
 ) {
   const queryClient = useQueryClient();
   const access = useAdminAccess();
   const mutation = useMutation<TResult, unknown, SuggestionRequest>({
     gcTime: 0,
     retry: false,
-    mutationFn: async ({ input, signal, context }: SuggestionRequest) => {
+    mutationFn: async ({ input, signal, includeSlug, context }: SuggestionRequest) => {
       assertContentSession(queryClient, context);
       try {
-        const result = await request(input, signal);
+        const result = await request(input, { signal, includeSlug });
         assertContentSession(queryClient, context);
         return result;
       } catch (error) {
@@ -34,19 +34,20 @@ function useArticleAiMutation<TResult>(
 
   return {
     ...mutation,
-    generate: (input: ArticleOptimizationInput, signal?: AbortSignal) =>
+    generate: (input: ArticleOptimizationInput, options?: { signal?: AbortSignal; includeSlug?: boolean }) =>
       mutation.mutateAsync({
         input,
-        signal,
+        signal: options?.signal,
+        includeSlug: options?.includeSlug,
         context: captureContentSession(queryClient, access.user?.id, access.mockEnabled),
       }),
   };
 }
 
 export function useArticleContentSuggestions() {
-  return useArticleAiMutation((input, signal) => articleAiApi.contentSuggestions(input, { signal }));
+  return useArticleAiMutation((input, options) => articleAiApi.contentSuggestions(input, { signal: options?.signal }));
 }
 
 export function useArticleSeoSuggestions() {
-  return useArticleAiMutation((input, signal) => articleAiApi.seoSuggestions(input, { signal }));
+  return useArticleAiMutation((input, options) => articleAiApi.seoSuggestions(input, options));
 }

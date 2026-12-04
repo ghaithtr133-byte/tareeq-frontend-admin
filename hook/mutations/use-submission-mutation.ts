@@ -17,6 +17,17 @@ export async function cacheSubmissionUpdate(client: QueryClient, resource: Submi
   ]);
 }
 
+export function canDeleteSubmission(role: AuthenticatedUser["role"] | undefined) {
+  return role === "SUPER_ADMIN";
+}
+
+/** Removes/invalidate private submission data only after the Backend confirms deletion. */
+export async function cacheSubmissionDeletion(client: QueryClient, resource: SubmissionResource, id: string, userId: string | undefined) {
+  if (!userId || client.getQueryState(queryKeys.session)?.status !== "success" || client.getQueryData<AuthenticatedUser>(queryKeys.session)?.id !== userId) return;
+  client.removeQueries({ queryKey: queryKeys.admin.submissions.detail(resource, id) });
+  await client.invalidateQueries({ queryKey: queryKeys.admin.submissions.lists(resource) });
+}
+
 export function useSubmissionMutation(resource: SubmissionResource, id: string) {
   const client = useQueryClient();
   const access = useAdminAccess();
@@ -29,5 +40,22 @@ export function useSubmissionMutation(resource: SubmissionResource, id: string) 
       catch (error) { if (normalizeApiError(error).status === 401) access.reportContentUnauthorized(); throw error; }
     },
     onSuccess: (record) => cacheSubmissionUpdate(client, resource, record, access.user?.id),
+  });
+}
+
+export function useSubmissionDeletionMutation(resource: SubmissionResource, id: string) {
+  const client = useQueryClient();
+  const access = useAdminAccess();
+  return useMutation({
+    retry: false,
+    gcTime: 0,
+    mutationFn: async () => {
+      if (access.mockEnabled || !access.user || !canDeleteSubmission(access.user.role)) {
+        throw new Error("SUPER_ADMIN is required.");
+      }
+      try { return await submissionApi.delete(resource, id); }
+      catch (error) { if (normalizeApiError(error).status === 401) access.reportContentUnauthorized(); throw error; }
+    },
+    onSuccess: () => cacheSubmissionDeletion(client, resource, id, access.user?.id),
   });
 }

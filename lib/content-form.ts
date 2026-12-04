@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { countryStudyGuideSectionKeys, type AdminContentResource, type Article, type ArticleRichTextBlock, type ContentRecord, type ContentTypeMap, type Country, type CountryStudyGuideSectionInput, type PublicationStatus, type Scholarship, type University } from "@/lib/api-client/content";
+import { countryStudyGuideSectionKeys, type AdminContentResource, type Article, type ArticleInput, type ArticleRichTextBlock, type ContentRecord, type ContentTypeMap, type Country, type CountryStudyGuideSectionInput, type PublicationStatus, type Scholarship, type University } from "@/lib/api-client/content";
 import { articleBlockOptions, contentDefinitions } from "@/lib/content-config";
 import { uuidSchema } from "@/lib/university-schemas";
 
@@ -70,10 +70,7 @@ type ImageFieldPair = {
 };
 
 const imageFieldPairs: Readonly<Partial<Record<AdminContentResource, readonly ImageFieldPair[]>>> = {
-  countries: [
-    { url: "imageUrl", alt: "imageAltAr" },
-    { url: "overviewImageUrl", alt: "overviewImageAltAr" },
-  ],
+  countries: [{ url: "overviewImageUrl", alt: "overviewImageAltAr" }],
   universities: [
     { url: "imageUrl", alt: "imageAltAr" },
     { url: "logoUrl", alt: "logoAltAr" },
@@ -90,6 +87,18 @@ function validateImageFieldPairs(resource: AdminContentResource, values: Content
     if (hasImage && !hasAlt) {
       errors[pair.alt] = "يرجى إدخال النص البديل للصورة.";
     }
+  }
+}
+
+export const countryCoverPublicationError = "يرجى إضافة صورة غلاف الدولة أو إدخال النص البديل قبل النشر.";
+
+function validateCountryPublicationCover(values: ContentFormValues, errors: Record<string, string>) {
+  if (
+    values.status === "PUBLISHED" &&
+    isBlank(values.imageUrl) &&
+    isBlank(values.imageAltAr)
+  ) {
+    errors.countryCover = countryCoverPublicationError;
   }
 }
 
@@ -371,6 +380,7 @@ export function validateContentValues(resource: AdminContentResource, values: Co
   if (resource === "scholarships" && scholarshipSummaryRequired(values, options.scholarshipBaselineStatus) && isBlank(values.summaryAr)) {
     errors.summaryAr = "الوصف المختصر للمنحة مطلوب عند النشر.";
   }
+  if (resource === "countries") validateCountryPublicationCover(values, errors);
   validateImageFieldPairs(resource, values, errors);
   return errors;
 }
@@ -421,4 +431,12 @@ export function toContentPatch<K extends AdminContentResource>(
   if (options?.statusChanged === false) delete patch.status;
   if (!Object.keys(patch).length) throw new Error("لا توجد تغييرات للحفظ.");
   return patch as ContentTypeMap[K]["input"];
+}
+
+/** The deployed Article contract generates SEO only after the administrator explicitly chooses this fallback. */
+export function withDeterministicArticleSeo(input: ArticleInput): ArticleInput {
+  const payload = { ...input };
+  delete payload.seoTitleAr;
+  delete payload.seoDescriptionAr;
+  return { ...payload, seoMode: "deterministic" };
 }

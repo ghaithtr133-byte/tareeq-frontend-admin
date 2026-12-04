@@ -24,3 +24,11 @@ export function articleSlugFallback(titleAr: unknown, titleEn?: unknown): string
     .join("");
   return normalize(transliterated) || normalize(String(titleEn ?? ""));
 }
+
+/** One local retry suffix for a creation-time slug conflict; it stays URL-safe and bounded. */
+export function articleSlugConflictFallback(slug: unknown, titleAr: unknown, titleEn?: unknown): string {
+  const base = String(slug ?? "").trim() || articleSlugFallback(titleAr, titleEn);
+  if (!base) return "";
+  const suffix = `-${Date.now().toString(36)}`;
+  return `${base.slice(0, Math.max(0, 120 - suffix.length)).replace(/-+$/, "")}${suffix}`;
+}

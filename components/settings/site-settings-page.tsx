@@ -156,7 +156,7 @@ function SettingsEditor({
           <p className="leading-relaxed">
             التعديل محصور بصلاحية <strong className="text-[var(--navy)]">SUPER_ADMIN</strong>.
             يُرسل الحفظ الحقول المعدّلة فقط؛ لحذف قيمة محفوظة أرسلها عبر خيار{" "}
-            <strong className="text-[var(--navy)]">المسح الصريح (null)</strong>.
+            <strong className="text-[var(--navy)]">المسح الصريح </strong>.
           </p>
         </div>
 
@@ -237,18 +237,20 @@ function SettingsEditor({
                           {field.label}
                         </label>
                         <div className="flex items-center gap-1.5">
-                          {isClearing ? (
+                          {isClearing && (
                             <span className="text-[11px] font-semibold text-amber-800">
-                              سيُمسح صراحة (null)
+                              سيُمسح صراحة 
                             </span>
-                          ) : isModified ? (
-                            <span className="text-[11px] font-semibold text-[var(--gold-dark)]">
-                              معدّل
-                            </span>
-                          ) : null}
-                          {isLtr ? (
-                            <span className="font-mono text-[10px] text-[var(--muted)]">LTR</span>
-                          ) : null}
+                          )
+                          //  : isModified ? (
+                          //   <span className="text-[11px] font-semibold text-[var(--gold-dark)]">
+                          //     معدّل
+                          //   </span>
+                          // ) : null}
+                          // {isLtr ? (
+                          //   <span className="font-mono text-[10px] text-[var(--muted)]">LTR</span>
+                          // ) : null
+                          }
                         </div>
                       </div>
 
@@ -273,7 +275,7 @@ function SettingsEditor({
                             setIsSuccess(false);
                           }}
                         />
-                        <span>مسح الحقل صراحة (إرسال null)</span>
+                        <span>مسح الحقل صراحة </span>
                       </label>
 
                       {error ? (
@@ -354,6 +356,9 @@ export function SiteSettingsPage() {
     );
   }
 
+  if (access.isPending) return <LoadingState />;
+  if (!canEditSiteSettings(access.user?.role)) return <UnauthorizedState />;
+
   return (
     <section className="space-y-5">
       <header>
@@ -381,7 +386,7 @@ export function SiteSettingsPage() {
           />
         )
       ) : (
-        <SettingsEditor initial={query.data} canEdit={canEditSiteSettings(access.user?.role)} />
+        <SettingsEditor initial={query.data} canEdit />
       )}
     </section>
   );

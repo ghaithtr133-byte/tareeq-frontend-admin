@@ -172,7 +172,7 @@ export function getAllowedDevApiEndpoint(segments: readonly string[]): AllowedDe
     if (segments.length === 2) return { path: "/admin/users", methods: ["GET", "OPTIONS"] };
     return segments.length === 3 && UUID_PATTERN.test(segments[2]) ? { path: `/admin/users/${segments[2]}`, methods: ["PATCH", "OPTIONS"] } : undefined;
   }
-  if (resource === "site-settings") return segments.length === 2 ? { path: "/admin/site-settings", methods: ["PATCH", "OPTIONS"] } : undefined;
+  if (resource === "site-settings") return segments.length === 2 ? { path: "/admin/site-settings", methods: ["GET", "PATCH", "OPTIONS"] } : undefined;
   if (resource === "about") return segments.length === 2 ? { path: "/admin/about", methods: ["GET", "PATCH", "OPTIONS"] } : undefined;
   if (resource === "scholarship-options") {
     if (segments.length === 2) return { path: "/admin/scholarship-options", methods: ["GET", "POST", "OPTIONS"] };
@@ -217,7 +217,7 @@ export function getAllowedDevApiEndpoint(segments: readonly string[]): AllowedDe
     }
 
     if (segments.length === 3 && UUID_PATTERN.test(segments[2])) {
-      return { path: `/admin/${resource}/${segments[2]}`, methods: ["GET", "OPTIONS"] };
+      return { path: `/admin/${resource}/${segments[2]}`, methods: ["GET", "DELETE", "OPTIONS"] };
     }
 
     if (segments.length === 4 && UUID_PATTERN.test(segments[2]) && segments[3] === "status") {
