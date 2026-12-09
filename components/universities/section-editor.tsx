@@ -9,6 +9,7 @@ import type {
 } from "@/lib/api-client/university-management";
 import { arabicApiErrorMessage, getArabicApiFieldErrors, normalizeApiError } from "@/lib/api-client/error";
 import { useUniversitySave } from "@/hook/mutations/use-university-management";
+import { PendingImageUploadError, usePendingImageUploads } from "@/hook/mutations/use-pending-image-uploads";
 import { useUniversitySection } from "@/hook/queries/use-university-management";
 import { useStudyLanguageCatalog } from "@/hook/queries/use-study-languages";
 import {
@@ -24,7 +25,7 @@ import {
   studyLevelLabel,
   teachingLanguageLabels,
 } from "@/lib/content-labels";
-import { sectionPayload, sectionValues } from "@/lib/university-form";
+import { sectionPayload, sectionValues, type ManagementValues } from "@/lib/university-form";
 import { ImageUpload } from "@/components/media/image-upload";
 import { SearchableSelect, type SearchableSelectOption } from "@/components/ui/searchable-select";
 import { ChevronDownIcon } from "@/components/ui/admin-icons";
@@ -134,16 +135,20 @@ export function SectionEditor<K extends UniversitySection>({
   universityId,
   record,
   close,
+  onDraftSave,
 }: {
   section: K;
-  universityId: string;
+  universityId?: string;
   record?: SectionRecords[K];
   close: (saved?: boolean) => void;
+  onDraftSave?: (values: ManagementValues, image?: File) => void;
 }) {
   const [values, setValues] = useState(() => sectionValues(section, record));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState("");
-  const save = useUniversitySave(section, universityId);
+  const save = useUniversitySave(section, universityId ?? "00000000-0000-0000-0000-000000000000");
+  const imageUploads = usePendingImageUploads("universities");
+  const [pendingImage, setPendingImage] = useState<File>();
   const studyLanguageCatalog = useStudyLanguageCatalog();
   const set = (name: string, value: string) =>
     setValues((old) => ({ ...old, [name]: value }));
@@ -263,7 +268,30 @@ export function SectionEditor<K extends UniversitySection>({
         setErrors({});
         setMessage("");
         try {
-          const input = sectionPayload(section, values, record) as Partial<SectionInputs[K]>;
+          if (onDraftSave) {
+            if (section === "gallery" && !pendingImage && !values.imageUrl?.trim()) {
+              setErrors({ imageUrl: "اختر صورة للمعرض قبل إضافتها." });
+              return;
+            }
+            if (section !== "gallery") sectionPayload(section, values, record);
+            onDraftSave(values, pendingImage);
+            close(true);
+            return;
+          }
+          let valuesForSave = values;
+          if (section === "gallery" && pendingImage) {
+            const uploaded = await imageUploads.uploadPending(
+              values as Record<string, unknown>,
+              { imageUrl: pendingImage },
+              (_field, url) => {
+                valuesForSave = { ...valuesForSave, imageUrl: url };
+                setValues(valuesForSave);
+                setPendingImage(undefined);
+              },
+            );
+            valuesForSave = uploaded as typeof values;
+          }
+          const input = sectionPayload(section, valuesForSave, record) as Partial<SectionInputs[K]>;
           if (
             (input.status === "PUBLISHED" || input.status === "ARCHIVED") &&
             input.status !== record?.status &&
@@ -273,6 +301,7 @@ export function SectionEditor<K extends UniversitySection>({
           await save.mutateAsync({ input, id: record?.id });
           close(true);
         } catch (error) {
+          if (error instanceof PendingImageUploadError) return;
           if (error instanceof z.ZodError) {
             setErrors(
               Object.fromEntries(
@@ -500,7 +529,7 @@ export function SectionEditor<K extends UniversitySection>({
                 ) : values.scope === "PROGRAM" ? (
                   <div className="min-w-0">
                     <ProgramSelector
-                      universityId={universityId}
+                      universityId={universityId ?? ""}
                       value={values.programId ?? ""}
                       onChange={(value) => set("programId", value)}
                     />
@@ -533,16 +562,20 @@ export function SectionEditor<K extends UniversitySection>({
               </>
             ) : (
               <>
-                {field("altAr", "النص البديل بالعربية", "text", 500)}
                 <div className="md:col-span-2">
                   <ImageUpload
-                    resource="universities"
-                    label="رفع صورة للمعرض"
-                    manualUrlAvailable={false}
-                    onUploaded={(url) => set("imageUrl", url)}
-                    disabled={save.isPending}
+                    key={pendingImage ? `imageUrl-pending-${pendingImage.name}-${pendingImage.lastModified}-${pendingImage.size}` : `imageUrl-stored-${values.imageUrl ?? ""}`}
+                    label="صورة المعرض"
+                    file={pendingImage}
+                    existingUrl={values.imageUrl}
+                    onFileChange={setPendingImage}
+                    disabled={save.isPending || Boolean(imageUploads.uploadingField)}
+                    uploading={imageUploads.uploadingField === "imageUrl"}
+                    progress={imageUploads.progressByField.imageUrl}
+                    error={imageUploads.errorsByField.imageUrl}
                   />
                 </div>
+                {field("altAr", "النص البديل بالعربية", "text", 500)}
               </>
             )}
 
@@ -559,8 +592,8 @@ export function SectionEditor<K extends UniversitySection>({
       </fieldset>
 
       <div className="flex flex-wrap gap-2 border-t border-[var(--line)] pt-4">
-        <button type="submit" className={primaryButtonClass} disabled={save.isPending}>
-          {save.isPending ? "جارٍ الحفظ…" : "حفظ السجل"}
+        <button type="submit" className={primaryButtonClass} disabled={save.isPending || Boolean(imageUploads.uploadingField)}>
+          {save.isPending || imageUploads.uploadingField ? "جارٍ الحفظ…" : "حفظ السجل"}
         </button>
         <button
           type="button"

@@ -58,11 +58,11 @@ export function useAcademicMajorDelete() {
 }
 export function useUniversitySave<K extends UniversitySection>(section: K, universityId: string) {
   const client = useQueryClient(); const access = useAdminAccess();
-  return useMutation({ retry: false, mutationFn: async ({ input, id }: { input: Partial<SectionInputs[K]>; id?: string }) => {
+  return useMutation({ retry: false, mutationFn: async ({ input, id, universityId: targetUniversityId }: { input: Partial<SectionInputs[K]>; id?: string; universityId?: string }) => {
     if (access.mockEnabled || !access.user) throw new Error("Real administrator session required.");
-    try { return await universitySectionApi.save(section, universityId, input, id); }
+    try { return await universitySectionApi.save(section, targetUniversityId ?? universityId, input, id); }
     catch (error) { if (normalizeApiError(error).status === 401) access.reportContentUnauthorized(); throw error; }
-  }, onSuccess: () => invalidateUniversitySection(client, universityId, section) });
+  }, onSuccess: (_record, variables) => invalidateUniversitySection(client, variables.universityId ?? universityId, section) });
 }
 export function useGalleryAction(universityId: string) {
   const client = useQueryClient(); const access = useAdminAccess();

@@ -1,7 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type {
   GalleryImage,
   ManagementListParams,
@@ -17,7 +17,8 @@ import { ErrorState, EmptyState, LoadingState } from "@/components/dashboard/sta
 import { useContentDetail } from "@/hook/queries/use-content-queries";
 import { useUniversitySection, useGalleryOrder } from "@/hook/queries/use-university-management";
 import { useStudyLanguageCatalog } from "@/hook/queries/use-study-languages";
-import { useGalleryAction } from "@/hook/mutations/use-university-management";
+import { useGalleryAction, useUniversitySave } from "@/hook/mutations/use-university-management";
+import { PendingImageUploadError, usePendingImageUploads } from "@/hook/mutations/use-pending-image-uploads";
 import { useAdminAccess } from "@/providers/admin-access-provider";
 import {
   admissionScopes,
@@ -49,6 +50,8 @@ import {
 } from "@/components/ui/admin-icons";
 import { buttonClass, inputClass, PageControls, panelClass, primaryButtonClass } from "./controls";
 import { SectionEditor } from "./section-editor";
+import { sectionPayload, type ManagementValues } from "@/lib/university-form";
+import { UniversityRelatedSaveError, type UniversityRelatedSaveCoordinator } from "@/lib/university-unified-save";
 
 const labels: Record<UniversitySection | "overview", string> = {
   overview: "بيانات الجامعة",
@@ -64,6 +67,25 @@ const statusFilterLabels: Record<(typeof publicationStates)[number], string> = {
 };
 
 const selectClass = `${inputClass} appearance-none pr-3 pl-9`;
+
+type PendingUniversitySection = {
+  id: string;
+  section: UniversitySection;
+  values: ManagementValues;
+  image?: File;
+};
+
+const addLabels: Record<UniversitySection, string> = {
+  programs: "إضافة برنامج",
+  "admission-requirements": "إضافة شرط قبول",
+  gallery: "إضافة صورة",
+};
+
+const sectionAnchors: Record<UniversitySection, "university-programs" | "university-admission-requirements" | "university-gallery"> = {
+  programs: "university-programs",
+  "admission-requirements": "university-admission-requirements",
+  gallery: "university-gallery",
+};
 
 function formatIsoDate(value: string | null | undefined) {
   if (!value) return "—";
@@ -295,17 +317,23 @@ function GalleryOrder({
 function SectionPanel<K extends UniversitySection>({
   section,
   universityId,
+  pendingItems = [],
+  onDraftSave,
+  onDiscardDraft,
 }: {
   section: K;
-  universityId: string;
+  universityId?: string;
+  pendingItems?: PendingUniversitySection[];
+  onDraftSave?: (section: K, values: ManagementValues, image?: File) => void;
+  onDiscardDraft?: (id: string) => void;
 }) {
   const [params, setParams] = useState<ManagementListParams>({ page: 1, limit: 12 });
   const [editor, setEditor] = useState<SectionRecords[K] | "new">();
   const [ordering, setOrdering] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const list = useUniversitySection(section, universityId, params);
-  const action = useGalleryAction(universityId);
+  const list = useUniversitySection(section, universityId ?? "", params, Boolean(universityId));
+  const action = useGalleryAction(universityId ?? "00000000-0000-0000-0000-000000000000");
   const studyLanguageCatalog = useStudyLanguageCatalog();
   const languageOptions = (
     studyLanguageCatalog.data?.map(({ code, nameAr }) => ({ code, nameAr })) ??
@@ -336,7 +364,7 @@ function SectionPanel<K extends UniversitySection>({
   };
 
   return (
-    <section className="space-y-4">
+    <section id={sectionAnchors[section]} className="scroll-mt-24 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-[var(--navy)]">{labels[section]}</h2>
@@ -357,9 +385,9 @@ function SectionPanel<K extends UniversitySection>({
             }}
           >
             <PlusIcon className="size-4" />
-            <span>إضافة سجل</span>
+            <span>{addLabels[section]}</span>
           </button>
-          {section === "gallery" ? (
+          {section === "gallery" && universityId ? (
             <button
               className={buttonClass}
               disabled={Boolean(editor) || ordering}
@@ -387,16 +415,18 @@ function SectionPanel<K extends UniversitySection>({
           universityId={universityId}
           record={editor === "new" ? undefined : editor}
           close={close}
+          onDraftSave={editor === "new" && onDraftSave ? (values, image) => onDraftSave(section, values, image) : undefined}
         />
       ) : null}
 
-      {ordering ? (
+      {ordering && universityId ? (
         <GalleryOrder universityId={universityId} close={() => setOrdering(false)} />
       ) : null}
 
-      {/* Auto-apply filter bar */}
-      <div className={panelClass}>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] pb-2.5">
+      {universityId ? <>
+      {/* Compact server-side program search; other list filters are intentionally omitted in the embedded form. */}
+      <div className="contents">
+        <div className="hidden">
           <div className="flex items-center gap-2">
             <SlidersHorizontalIcon className="size-4 text-[var(--gold-dark)]" />
             <h3 className="text-sm font-bold text-[var(--navy)]">تصفية النتائج</h3>
@@ -413,13 +443,13 @@ function SectionPanel<K extends UniversitySection>({
           ) : null}
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="contents">
           {section === "programs" ? (
             <>
               <input
                 aria-label="بحث البرامج"
                 maxLength={200}
-                className={inputClass}
+                className={`${inputClass} max-w-sm`}
                 placeholder="بحث باسم البرنامج..."
                 value={params.search ?? ""}
                 onChange={(event) =>
@@ -433,7 +463,7 @@ function SectionPanel<K extends UniversitySection>({
               <input
                 aria-label="الكلية"
                 maxLength={200}
-                className={inputClass}
+                className={`${inputClass} hidden`}
                 placeholder="تصفية حسب الكلية..."
                 value={params.faculty ?? ""}
                 onChange={(event) =>
@@ -444,7 +474,7 @@ function SectionPanel<K extends UniversitySection>({
                   }))
                 }
               />
-              <div className="relative">
+              <div className="relative hidden">
                 <select
                   aria-label="تصفية المستوى"
                   className={selectClass}
@@ -467,7 +497,7 @@ function SectionPanel<K extends UniversitySection>({
                 <ChevronDownIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[var(--muted)]" />
               </div>
 
-              <div className="relative">
+              <div className="relative hidden">
                 <select
                   aria-label="تصفية اللغة"
                   className={selectClass}
@@ -491,7 +521,7 @@ function SectionPanel<K extends UniversitySection>({
               </div>
             </>
           ) : section === "admission-requirements" ? (
-            <div className="relative">
+            <div className="relative hidden">
               <select
                 aria-label="تصفية النطاق"
                 className={selectClass}
@@ -515,7 +545,7 @@ function SectionPanel<K extends UniversitySection>({
             </div>
           ) : null}
 
-          <div className="relative">
+          <div className="relative hidden">
             <select
               aria-label="تصفية الحالة"
               className={selectClass}
@@ -538,7 +568,7 @@ function SectionPanel<K extends UniversitySection>({
             <ChevronDownIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[var(--muted)]" />
           </div>
 
-          <div className="relative">
+          <div className="relative hidden">
             <select
               aria-label="عدد السجلات"
               className={selectClass}
@@ -725,14 +755,80 @@ function SectionPanel<K extends UniversitySection>({
       ) : null}
 
       <PageControls data={list.data} change={(page) => setParams((old) => ({ ...old, page }))} />
+      </> : null}
+
+      {pendingItems.length ? (
+        <div className="space-y-2 rounded-xl border border-dashed border-[var(--gold)]/60 bg-[var(--gold-soft)]/20 p-3">
+          <p className="text-xs font-bold text-[var(--navy)]">إضافات ستُحفظ مع الجامعة</p>
+          {pendingItems.map((item, index) => (
+            <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)]">
+              <span>{section === "programs" ? item.values.nameAr : section === "admission-requirements" ? item.values.contentAr : item.values.altAr || `صورة ${index + 1}`}</span>
+              <button type="button" onClick={() => onDiscardDraft?.(item.id)} className="text-xs font-semibold text-red-700 hover:underline">إزالة</button>
+            </div>
+          ))}
+        </div>
+      ) : null}
     </section>
   );
 }
 
-export function UniversityWorkspace({ id }: { id: string }) {
+export function UniversityWorkspace({ id }: { id?: string }) {
   const access = useAdminAccess();
   const detail = useContentDetail("universities", id);
   const university = detail.data as University | undefined;
+  const [drafts, setDrafts] = useState<PendingUniversitySection[]>([]);
+  const programSave = useUniversitySave("programs", id ?? "00000000-0000-0000-0000-000000000000");
+  const requirementSave = useUniversitySave("admission-requirements", id ?? "00000000-0000-0000-0000-000000000000");
+  const gallerySave = useUniversitySave("gallery", id ?? "00000000-0000-0000-0000-000000000000");
+  const imageUploads = usePendingImageUploads("universities");
+
+  const coordinator = useMemo<UniversityRelatedSaveCoordinator>(() => ({
+    hasPendingChanges: drafts.length > 0,
+    save: async (universityId) => {
+      for (const draft of drafts) {
+        try {
+          let values = draft.values;
+          if (draft.section === "gallery" && draft.image) {
+            const uploaded = await imageUploads.uploadPending(
+              values as Record<string, unknown>,
+              { imageUrl: draft.image },
+              (_field, url) => {
+                values = { ...values, imageUrl: url };
+                setDrafts((current) => current.map((item) => item.id === draft.id ? { ...item, values, image: undefined } : item));
+              },
+            );
+            values = uploaded as ManagementValues;
+          }
+          const input = sectionPayload(draft.section, values) as never;
+          if (draft.section === "programs") await programSave.mutateAsync({ input, universityId });
+          else if (draft.section === "admission-requirements") await requirementSave.mutateAsync({ input, universityId });
+          else await gallerySave.mutateAsync({ input, universityId });
+          setDrafts((current) => current.filter((item) => item.id !== draft.id));
+        } catch (error) {
+          if (error instanceof PendingImageUploadError) throw new UniversityRelatedSaveError(sectionAnchors[draft.section]);
+          throw new UniversityRelatedSaveError(sectionAnchors[draft.section]);
+        }
+      }
+    },
+  }), [drafts, gallerySave, imageUploads, programSave, requirementSave]);
+
+  const addDraft = (section: UniversitySection, values: ManagementValues, image?: File) => {
+    setDrafts((current) => [...current, { id: crypto.randomUUID(), section, values: { ...values }, image }]);
+  };
+  const relatedSections = access.mockEnabled ? null : (
+    <div className="space-y-8">
+      {(["programs", "admission-requirements", "gallery"] as const).map((section) => (
+        <SectionPanel
+          key={section}
+          section={section}
+          universityId={id}
+          pendingItems={drafts.filter((item) => item.section === section)}
+          onDraftSave={addDraft}
+          onDiscardDraft={(draftId) => setDrafts((current) => current.filter((item) => item.id !== draftId))}
+        />
+      ))}
+    </div>
+  );
 
   return (
     <div className="space-y-5">
@@ -789,15 +885,12 @@ export function UniversityWorkspace({ id }: { id: string }) {
         </p>
       ) : null}
 
-      <ContentFormPage resource="universities" id={id} />
-
-      {!access.mockEnabled ? (
-        <div className="space-y-8">
-          <SectionPanel section="programs" universityId={id} />
-          <SectionPanel section="admission-requirements" universityId={id} />
-          <SectionPanel section="gallery" universityId={id} />
-        </div>
-      ) : null}
+      <ContentFormPage
+        resource="universities"
+        id={id}
+        universityRelatedSections={relatedSections}
+        universityRelatedSave={coordinator}
+      />
     </div>
   );
 }

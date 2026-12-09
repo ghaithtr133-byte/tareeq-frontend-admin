@@ -1,173 +1,56 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
-import { useEffect, useRef, useState } from "react";
-import { validateImageFile, type MediaResource } from "@/lib/api-client/images";
-import { useImageUpload } from "@/hook/mutations/use-image-upload";
-import { arabicApiErrorMessage, normalizeApiError } from "@/lib/api-client/error";
-import { useAdminAccess } from "@/providers/admin-access-provider";
-import { SpinnerIcon, UploadIcon } from "@/components/ui/admin-icons";
 
-/** Uploading an asset never saves the surrounding content form. */
-export function ImageUpload({
-  resource,
-  onUploaded,
-  disabled = false,
-  label = "رفع صورة جديدة",
-  manualUrlAvailable = true,
-  inputId,
-  error,
-}: {
-  resource: MediaResource;
-  onUploaded: (url: string) => void;
+import { useEffect, useId, useRef, useState } from "react";
+
+import { validateImageFile } from "@/lib/api-client/images";
+import { createLocalImagePreview, releaseLocalImagePreview } from "@/lib/local-image-preview";
+import { CloseIcon, ImageIcon, SpinnerIcon, UploadIcon } from "@/components/ui/admin-icons";
+
+/** Compact local-only image picker for forms with an external alt-text input. */
+export function ImageUpload({ file, existingUrl, onFileChange, disabled = false, label = "صورة", inputId, error, uploading = false, progress = 0 }: {
+  file?: File;
+  existingUrl?: string | null;
+  onFileChange: (file?: File) => void;
   disabled?: boolean;
   label?: string;
-  /** Some forms intentionally accept uploads only and do not expose a URL field. */
-  manualUrlAvailable?: boolean;
-  /** Connects a surrounding form error to the file chooser. */
   inputId?: string;
   error?: string;
+  uploading?: boolean;
+  progress?: number;
 }) {
-  const access = useAdminAccess();
-  const upload = useImageUpload(resource);
-  const [file, setFile] = useState<File>();
-  const [preview, setPreview] = useState<string>();
-  const [pending, setPending] = useState(false);
-  const [progress, setProgress] = useState(0);
-  const [message, setMessage] = useState<string>();
-  const [isError, setIsError] = useState(false);
-  const controller = useRef<AbortController | null>(null);
-  const previewRef = useRef<string | undefined>(undefined);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const generatedId = useId();
+  const [preview, setPreview] = useState<{ file?: File; url?: string }>({});
+  const [dragging, setDragging] = useState(false);
+  const [fileError, setFileError] = useState<string>();
+  const disabledPicker = disabled || uploading;
+  const pendingPreviewUrl = preview.file === file ? preview.url : undefined;
+  const hasPending = Boolean(file && pendingPreviewUrl);
+  const displayUrl = file ? (pendingPreviewUrl ?? "") : existingUrl ?? "";
 
-  function chooseFile(selected?: File) {
-    if (previewRef.current) URL.revokeObjectURL(previewRef.current);
-    previewRef.current = selected ? URL.createObjectURL(selected) : undefined;
-    setPreview(previewRef.current);
-    setFile(selected);
+  useEffect(() => {
+    const url = createLocalImagePreview(file);
+    // Keep the active URL in step with the effect lifecycle under React Strict Mode.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPreview({ file, url });
+    return () => releaseLocalImagePreview(url);
+  }, [file]);
+  function select(next?: File) {
+    setFileError(undefined);
+    if (next) {
+      const invalid = validateImageFile(next);
+      if (invalid) return setFileError(invalid);
+    }
+    onFileChange(next);
   }
+  const openPicker = () => { if (!disabledPicker) inputRef.current?.click(); };
 
-  useEffect(
-    () => () => {
-      if (previewRef.current) URL.revokeObjectURL(previewRef.current);
-    },
-    [],
-  );
-  useEffect(() => () => controller.current?.abort(), []);
-
-  const unavailable = disabled || pending || access.mockEnabled;
-
-  return (
-    <div className={`space-y-3 rounded-xl border border-dashed bg-[var(--surface-subtle)] p-4 ${error ? "border-red-400" : "border-[var(--line-strong)]"}`}>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <label className="min-w-0 flex-1 space-y-1.5 text-xs font-semibold text-[var(--navy)]">
-          <span className="block">{label}</span>
-          <input
-            id={inputId}
-            aria-label={label}
-            aria-invalid={Boolean(error)}
-            aria-describedby={error && inputId ? `${inputId}-error` : undefined}
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            disabled={unavailable}
-            onChange={(event) => {
-              const selected = event.target.files?.[0];
-              setMessage(undefined);
-              setIsError(false);
-              if (selected) {
-                const invalid = validateImageFile(selected);
-                if (invalid) {
-                  setIsError(true);
-                  setMessage(invalid);
-                  chooseFile();
-                  event.target.value = "";
-                  return;
-                }
-              }
-              chooseFile(selected);
-            }}
-            className="block w-full min-w-0 cursor-pointer text-xs text-[var(--muted)] file:ml-3 file:cursor-pointer file:rounded-lg file:border file:border-[var(--line)] file:bg-white file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-[var(--navy)] hover:file:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
-          />
-        </label>
-
-        <button
-          type="button"
-          disabled={!file || unavailable}
-          onClick={async () => {
-            if (!file || pending || access.mockEnabled || !access.user) return;
-            setPending(true);
-            setMessage(undefined);
-            setIsError(false);
-            setProgress(0);
-            controller.current = new AbortController();
-            try {
-              const asset = await upload.mutateAsync({
-                file,
-                progress: setProgress,
-                signal: controller.current.signal,
-              });
-              onUploaded(asset.secureUrl);
-              setIsError(false);
-              setMessage("تم رفع الصورة بنجاح. احفظ النموذج لربطها بالسجل.");
-            } catch (error) {
-              const normalized = normalizeApiError(error);
-              if (normalized.status === 401) access.reportContentUnauthorized();
-              if (normalized.kind !== "cancelled") {
-                setIsError(true);
-                setMessage(arabicApiErrorMessage(error, {
-                  messages: { statuses: { 415: "صيغة الصورة غير مدعومة." } },
-                  fallbackMessage: "تعذّر رفع الصورة. تحقق من الملف والاتصال؛ لم تُفقد بيانات النموذج.",
-                }) ?? "تعذّر رفع الصورة. تحقق من الملف والاتصال؛ لم تُفقد بيانات النموذج.");
-              }
-            } finally {
-              setPending(false);
-            }
-          }}
-          className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-[var(--navy)] px-4 text-xs font-semibold text-white transition-colors hover:bg-[var(--navy-light)] disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
-        >
-          {pending ? (
-            <SpinnerIcon className="size-4 animate-spin" />
-          ) : (
-            <UploadIcon className="size-4" />
-          )}
-          <span>{pending ? `جارٍ الرفع ${progress}%` : "رفع الصورة"}</span>
-        </button>
-      </div>
-
-      {error && inputId ? <p id={`${inputId}-error`} role="alert" className="text-xs font-medium text-red-700">{error}</p> : null}
-
-      {preview ? (
-        <div className="overflow-hidden rounded-lg border border-[var(--line)] bg-white p-2">
-          <img
-            src={preview}
-            alt="معاينة محلية قبل الرفع"
-            className="max-h-40 max-w-full rounded object-contain"
-          />
-        </div>
-      ) : null}
-
-      <p className="text-[11px] text-[var(--muted)]">
-        الصيغ المدعومة: JPEG / PNG / WebP · الحد الأقصى 4 ميجابايت. الرفع لا يحفظ السجل تلقائيًا.
-      </p>
-
-      {pending ? (
-        <progress aria-label="تقدم رفع الصورة" value={progress} max={100} className="block h-1.5 w-full" />
-      ) : null}
-
-      {message ? (
-        <p
-          role="status"
-          className={`break-words text-xs font-medium ${isError ? "text-red-700" : "text-emerald-800"}`}
-        >
-          {message}
-        </p>
-      ) : null}
-
-      {access.mockEnabled ? (
-        <p className="text-[11px] text-[var(--muted)]">
-          {manualUrlAvailable
-            ? "الرفع معطّل في وضع معاينة التطوير المحلية؛ يمكنك لصق رابط صورة مباشر في حقل الرابط."
-            : "الرفع معطّل في وضع معاينة التطوير المحلية."}
-        </p>
-      ) : null}
-    </div>
-  );
+  return <div className={`space-y-3 rounded-xl border bg-[var(--surface-subtle)]/60 p-4 ${error ? "border-red-500" : "border-[var(--line)]"}`}>
+    <div className="flex items-center justify-between gap-2"><h4 className="text-[15px] font-bold text-[var(--navy)]">{label}</h4>{existingUrl && !hasPending ? <button type="button" onClick={openPicker} disabled={disabledPicker} className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--line)] bg-white px-2.5 text-[13px] font-semibold text-[var(--navy)] disabled:opacity-50"><UploadIcon className="size-3.5" />استبدال</button> : null}</div>
+    <input ref={inputRef} id={inputId ?? generatedId} type="file" accept="image/jpeg,image/png,image/webp" disabled={disabledPicker} onChange={(event) => { select(event.target.files?.[0]); event.target.value = ""; }} className="sr-only" />
+    {displayUrl ? <div className="relative"><a href={displayUrl} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-xl border border-[var(--line)] bg-white"><img src={displayUrl} alt={`معاينة ${label}`} className="h-52 w-full object-contain sm:h-60" /></a>{hasPending ? <button type="button" onClick={(event) => { event.stopPropagation(); select(); }} disabled={disabledPicker} aria-label={`إزالة ${label}`} className="absolute top-2 right-2 z-10 grid size-8 place-items-center rounded-full bg-slate-950/75 text-white hover:bg-red-700 disabled:opacity-50"><CloseIcon className="size-4" /></button> : null}</div> : <div role="button" tabIndex={disabledPicker ? -1 : 0} onClick={openPicker} onKeyDown={(event) => { if (!disabledPicker && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); openPicker(); } }} onDragOver={(event) => { if (!disabledPicker) { event.preventDefault(); setDragging(true); } }} onDragLeave={() => setDragging(false)} onDrop={(event) => { if (!disabledPicker) { event.preventDefault(); setDragging(false); select(event.dataTransfer.files?.[0]); } }} className={`flex items-center justify-between gap-3 rounded-xl border border-dashed px-3.5 py-3 transition-colors ${disabledPicker ? "cursor-not-allowed border-[var(--line)] bg-white/80 opacity-80" : dragging ? "cursor-pointer border-[var(--gold)] bg-[var(--gold-soft)]/60" : "cursor-pointer border-[var(--line-strong)] bg-white hover:border-[var(--gold)]"}`}><div className="flex min-w-0 items-center gap-2.5"><span className="grid size-9 shrink-0 place-items-center rounded-lg border border-[var(--line)] bg-[var(--surface-subtle)]"><ImageIcon className="size-4 text-[var(--gold-dark)]" /></span><div><p className="text-[13px] font-semibold text-[var(--navy)]">اسحب الصورة هنا أو انقر لاختيار ملف</p><p className="mt-0.5 text-[12px] text-[var(--muted)]">JPEG · PNG · WebP · 4MB</p></div></div><span className="inline-flex h-8 shrink-0 items-center rounded-lg border border-[var(--line)] bg-white px-2.5 text-[13px] font-semibold text-[var(--navy)]">اختيار ملف</span></div>}
+    {uploading ? <div className="space-y-1 rounded-lg border border-[var(--line)] bg-white px-3 py-2 text-[13px] font-semibold text-[var(--navy)]"><span className="inline-flex items-center gap-2"><SpinnerIcon className="size-4 animate-spin text-[var(--gold-dark)]" />جارٍ رفع الصورة…</span><progress value={progress} max={100} className="mt-1 block h-1.5 w-full" /></div> : null}
+    {error || fileError ? <p role="alert" className="text-xs font-medium text-red-700">{error ?? fileError}</p> : null}
+  </div>;
 }

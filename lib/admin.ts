@@ -103,14 +103,6 @@ const sharedNavigation: AdminNavigationItem[] = [
     description: "إدارة المنح والمواعيد النهائية والمزايا التفصيلية.",
   },
   {
-    id: "services",
-    label: "الخدمات",
-    href: "/admin/services",
-    group: "content",
-    description: "إدارة الخدمات معلّقة حاليًا.",
-    disabled: true,
-  },
-  {
     id: "articles",
     label: "المقالات",
     href: "/admin/articles",

@@ -34,6 +34,11 @@ import {
   useUpdateContent,
 } from "@/hook/mutations/use-content-mutations";
 import {
+  usePendingImageUploads,
+  PendingImageUploadError,
+  type PendingImageFiles,
+} from "@/hook/mutations/use-pending-image-uploads";
+import {
   useContentDetail,
   useContentSelector,
 } from "@/hook/queries/use-content-queries";
@@ -116,6 +121,7 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
   const detail = useContentDetail("scholarships", id);
   const create = useCreateContent("scholarships");
   const update = useUpdateContent("scholarships");
+  const imageUploads = usePendingImageUploads("scholarships");
 
   const studyLevelCatalog = useScholarshipOptionCatalog("studyLevel");
   const fundingTypeCatalog = useScholarshipOptionCatalog("fundingType");
@@ -139,6 +145,7 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
   } = form;
 
   const [submitError, setSubmitError] = useState<string>();
+  const [pendingImages, setPendingImages] = useState<PendingImageFiles>({});
   const [slugManuallyEdited, setSlugManuallyEdited] = useState(false);
   const [hardDeleteOpen, setHardDeleteOpen] = useState(false);
 
@@ -528,16 +535,25 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
     if (submissionRef.current || create.isPending || update.isPending) return;
     submissionRef.current = true;
     try {
+      const valuesWithUploadedImages = await imageUploads.uploadPending(
+        values,
+        pendingImages,
+        (field, url) => {
+          setValue(field, url, { shouldDirty: true, shouldValidate: true });
+          setPendingImages((current) => ({ ...current, [field]: undefined }));
+        },
+      );
       const payload =
         id && scholarshipRecord
-          ? buildScholarshipPatch(values, scholarshipRecord, {
+          ? buildScholarshipPatch(valuesWithUploadedImages, scholarshipRecord, {
               statusChanged: Boolean(formState.dirtyFields.status),
             })
-          : toContentPayload("scholarships", values);
+          : toContentPayload("scholarships", valuesWithUploadedImages);
       if (id) await update.mutateAsync({ id, input: payload });
       else await create.mutateAsync(payload);
       router.replace("/admin/scholarships");
     } catch (error) {
+      if (error instanceof PendingImageUploadError) return;
       if (error instanceof StaleContentSessionError) return;
       const fieldErrors = getArabicApiFieldErrors(error, {
         imageUrl: "يرجى إدخال رابط صالح للصورة.",
@@ -595,7 +611,7 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
 
   const errors = formState.errors as Record<string, { message?: string }>;
   const isPending =
-    create.isPending || update.isPending || relationshipChecking;
+    create.isPending || update.isPending || relationshipChecking || Boolean(imageUploads.uploadingField);
   const currentStatus = (
     typeof watchedStatus === "string" ? watchedStatus : "DRAFT"
   ) as PublicationStatus;
@@ -1269,7 +1285,7 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
           />
 
           <ContentImageCard
-            resource="scholarships"
+            key={pendingImages.imageUrl ? `imageUrl-pending-${pendingImages.imageUrl.name}-${pendingImages.imageUrl.lastModified}-${pendingImages.imageUrl.size}` : `imageUrl-stored-${watchedImageUrl ?? ""}`}
             manualUrlAvailable={false}
             title="صورة المنحة التعريفية"
             description=""
@@ -1283,9 +1299,16 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
             altError={errors.imageAltAr?.message}
             altPlaceholder="مثال: طلبة هندسة في الحرم الجامعي"
             manualUrlPlaceholder="https://example.com/scholarship-cover.jpg"
-            uploadSuccessMessage="تم رفع الصورة بنجاح. احفظ المنحة لتثبيت التغييرات."
             canClear={!isEditMode || !scholarshipRecord?.imageUrl}
             disabled={isPending}
+            selectedFile={pendingImages.imageUrl}
+            onFileChange={(file) => {
+              imageUploads.clearError("imageUrl");
+              setPendingImages((current) => ({ ...current, imageUrl: file }));
+            }}
+            uploading={imageUploads.uploadingField === "imageUrl"}
+            uploadProgress={imageUploads.progressByField.imageUrl}
+            uploadError={imageUploads.errorsByField.imageUrl}
             onUrlChange={(nextUrl) => {
               setValue("imageUrl", nextUrl, {
                 shouldDirty: true,

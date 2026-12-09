@@ -17,6 +17,8 @@ export type ContentPatchOptions = {
 export type ContentValidationOptions = {
   /** Existing published legacy Scholarships can be edited without a summary until a later transition. */
   scholarshipBaselineStatus?: PublicationStatus;
+  /** Locally selected files count as an image for validation before Save uploads them. */
+  pendingImageFields?: ReadonlySet<string>;
 };
 const resourcesWithDetails = new Set<AdminContentResource>(["countries", "scholarships", "services"]);
 
@@ -64,38 +66,17 @@ function isBlank(value: unknown): boolean {
   return typeof value !== "string" || value.trim() === "";
 }
 
-type ImageFieldPair = {
-  url: string;
-  alt: string;
-};
-
-const imageFieldPairs: Readonly<Partial<Record<AdminContentResource, readonly ImageFieldPair[]>>> = {
-  countries: [{ url: "overviewImageUrl", alt: "overviewImageAltAr" }],
-  universities: [
-    { url: "imageUrl", alt: "imageAltAr" },
-    { url: "logoUrl", alt: "logoAltAr" },
-  ],
-  scholarships: [{ url: "imageUrl", alt: "imageAltAr" }],
-  services: [{ url: "imageUrl", alt: "imageAltAr" }],
-  articles: [{ url: "coverImageUrl", alt: "coverImageAltAr" }],
-};
-
-function validateImageFieldPairs(resource: AdminContentResource, values: ContentFormValues, errors: Record<string, string>) {
-  for (const pair of imageFieldPairs[resource] ?? []) {
-    const hasImage = !isBlank(values[pair.url]);
-    const hasAlt = !isBlank(values[pair.alt]);
-    if (hasImage && !hasAlt) {
-      errors[pair.alt] = "يرجى إدخال النص البديل للصورة.";
-    }
-  }
-}
-
 export const countryCoverPublicationError = "يرجى إضافة صورة غلاف الدولة أو إدخال النص البديل قبل النشر.";
 
-function validateCountryPublicationCover(values: ContentFormValues, errors: Record<string, string>) {
+function validateCountryPublicationCover(
+  values: ContentFormValues,
+  errors: Record<string, string>,
+  pendingImageFields?: ReadonlySet<string>,
+) {
   if (
     values.status === "PUBLISHED" &&
     isBlank(values.imageUrl) &&
+    !pendingImageFields?.has("imageUrl") &&
     isBlank(values.imageAltAr)
   ) {
     errors.countryCover = countryCoverPublicationError;
@@ -380,8 +361,9 @@ export function validateContentValues(resource: AdminContentResource, values: Co
   if (resource === "scholarships" && scholarshipSummaryRequired(values, options.scholarshipBaselineStatus) && isBlank(values.summaryAr)) {
     errors.summaryAr = "الوصف المختصر للمنحة مطلوب عند النشر.";
   }
-  if (resource === "countries") validateCountryPublicationCover(values, errors);
-  validateImageFieldPairs(resource, values, errors);
+  if (resource === "countries") {
+    validateCountryPublicationCover(values, errors, options.pendingImageFields);
+  }
   return errors;
 }
 

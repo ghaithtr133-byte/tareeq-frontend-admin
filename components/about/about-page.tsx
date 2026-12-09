@@ -1,5 +1,4 @@
 "use client";
-/* eslint-disable @next/next/no-img-element */
 
 import { useEffect, useState } from "react";
 import {
@@ -17,6 +16,7 @@ import { StaleContentSessionError } from "@/lib/content-session";
 import { publicationStatusOptions } from "@/lib/content-config";
 import { useAdminAccess } from "@/providers/admin-access-provider";
 import { useAboutMutation } from "@/hook/mutations/use-about-mutation";
+import { PendingImageUploadError, usePendingImageUploads } from "@/hook/mutations/use-pending-image-uploads";
 import { useAboutQuery } from "@/hook/queries/use-about-query";
 import { ErrorState, LoadingState, UnauthorizedState } from "@/components/dashboard/states";
 import { StatusBadge } from "@/components/content/status-badge";
@@ -48,22 +48,14 @@ function errorMessage(error: unknown) {
   }) ?? "تعذّر إتمام الطلب. أعد المحاولة.";
 }
 
-function isSafePreviewUrl(value: string | null | undefined): value is string {
-  if (!value) return false;
-  try {
-    const parsed = new URL(value);
-    return parsed.protocol === "https:" || parsed.protocol === "http:";
-  } catch {
-    return false;
-  }
-}
-
 function AboutEditor({ baseline }: { baseline: AboutUsAdmin | null }) {
   const [edits, setEdits] = useState<AboutUsUpdateRequest>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState("");
   const [success, setSuccess] = useState(false);
   const mutation = useAboutMutation();
+  const imageUploads = usePendingImageUploads("about");
+  const [pendingIntroImage, setPendingIntroImage] = useState<File>();
 
   const changes = aboutChanges(baseline, edits);
   const dirty = Object.keys(changes).some(
@@ -96,9 +88,6 @@ function AboutEditor({ baseline }: { baseline: AboutUsAdmin | null }) {
   }
 
   const date = new Intl.DateTimeFormat("ar", { dateStyle: "medium", timeStyle: "short" });
-  const introImagePreview =
-    edits.introImageUrl === undefined ? baseline?.introImageUrl : edits.introImageUrl;
-
   function renderField(fieldTuple: readonly [AboutField, string, number, ...string[]]) {
     const [name, label, max, kind] = fieldTuple;
     const edit = edits[name];
@@ -219,10 +208,17 @@ function AboutEditor({ baseline }: { baseline: AboutUsAdmin | null }) {
         }
 
         try {
-          await mutation.save(parsed.data);
+          const input = pendingIntroImage
+            ? await imageUploads.uploadPending(parsed.data, { introImageUrl: pendingIntroImage }, (field, url) => {
+                setField(field as keyof AboutUsUpdateRequest, url);
+                setPendingIntroImage(undefined);
+              })
+            : parsed.data;
+          await mutation.save(input);
           setEdits({});
           setSuccess(true);
         } catch (error) {
+          if (error instanceof PendingImageUploadError) return;
           if (error instanceof StaleContentSessionError || normalizeApiError(error).kind === "cancelled") {
             return;
           }
@@ -334,8 +330,14 @@ function AboutEditor({ baseline }: { baseline: AboutUsAdmin | null }) {
       ) : null}
 
       {aboutSections.map((section) => {
-        const primaryFields = section.fields.filter(([name]) => !name.endsWith("En"));
+        const imageFieldNames = "image" in section
+          ? new Set<AboutField>(["introImageUrl", "introImageAltAr"])
+          : new Set<AboutField>();
+        const primaryFields = section.fields.filter(([name]) => !name.endsWith("En") && !imageFieldNames.has(name));
         const englishFields = section.fields.filter(([name]) => name.endsWith("En"));
+        const introImageAltField = "image" in section
+          ? section.fields.find(([name]) => name === "introImageAltAr")
+          : undefined;
         const hasStoredEnglish = englishFields.some(([name]) => Boolean(baseline?.[name]));
         const hasEnglishErrors = englishFields.some(([name]) => Boolean(errors[name]));
 
@@ -350,26 +352,19 @@ function AboutEditor({ baseline }: { baseline: AboutUsAdmin | null }) {
             </div>
 
             {"image" in section ? (
-              <div className="grid gap-4 border-t border-[var(--line)] pt-4 lg:grid-cols-[minmax(0,1fr)_220px]">
+              <div className="border-t border-[var(--line)] pt-4">
                 <ImageUpload
-                  resource="about"
-                  disabled={mutation.isPending}
-                  onUploaded={(url) => setField("introImageUrl", url)}
+                  key={pendingIntroImage ? `introImageUrl-pending-${pendingIntroImage.name}-${pendingIntroImage.lastModified}-${pendingIntroImage.size}` : `introImageUrl-stored-${edits.introImageUrl ?? baseline?.introImageUrl ?? ""}`}
+                  label="صورة المقدمة"
+                  file={pendingIntroImage}
+                  existingUrl={edits.introImageUrl ?? baseline?.introImageUrl}
+                  onFileChange={setPendingIntroImage}
+                  disabled={mutation.isPending || Boolean(imageUploads.uploadingField)}
+                  uploading={imageUploads.uploadingField === "introImageUrl"}
+                  progress={imageUploads.progressByField.introImageUrl}
+                  error={imageUploads.errorsByField.introImageUrl}
                 />
-                <div className="flex flex-col justify-center overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--surface-subtle)] p-2.5">
-                  <p className="mb-2 text-xs font-semibold text-[var(--navy)]">معاينة صورة المقدمة</p>
-                  {isSafePreviewUrl(introImagePreview) ? (
-                    <img
-                      src={introImagePreview}
-                      alt={baseline?.introImageAltAr ?? "صورة المقدمة"}
-                      className="h-28 w-full rounded-lg object-cover"
-                    />
-                  ) : (
-                    <p className="py-6 text-center text-xs text-[var(--muted)]">
-                      لا توجد صورة محفوظة حاليًا
-                    </p>
-                  )}
-                </div>
+                {introImageAltField ? <div className="mt-3">{renderField(introImageAltField)}</div> : null}
               </div>
             ) : null}
 

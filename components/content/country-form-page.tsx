@@ -18,6 +18,7 @@ import {
   SpinnerIcon,
 } from "@/components/ui/admin-icons";
 import { useCreateContent, useUpdateContent } from "@/hook/mutations/use-content-mutations";
+import { PendingImageUploadError, usePendingImageUploads, type PendingImageFiles } from "@/hook/mutations/use-pending-image-uploads";
 import { useContentDetail } from "@/hook/queries/use-content-queries";
 import { publicationStatusOptions } from "@/lib/content-config";
 import {
@@ -110,13 +111,11 @@ export function CountryFormPage({ id }: { id?: string }) {
 
   const [submitError, setSubmitError] = useState<string>();
   const [slugManuallyEdited, setSlugManuallyEdited] = useState(false);
-  const [mainImageUploading, setMainImageUploading] = useState(false);
-  const [overviewImageUploading, setOverviewImageUploading] = useState(false);
+  const [pendingImages, setPendingImages] = useState<PendingImageFiles>({});
   const [hardDeleteOpen, setHardDeleteOpen] = useState(false);
 
   const submissionRef = useRef(false);
-  const mainImageUploadRef = useRef(false);
-  const overviewImageUploadRef = useRef(false);
+  const imageUploads = usePendingImageUploads("countries");
   const formId = `country-form-${id ?? "new"}`;
 
   const watchedNameAr = useWatch({ control: form.control, name: "nameAr" });
@@ -242,12 +241,14 @@ export function CountryFormPage({ id }: { id?: string }) {
 
   async function submit(values: ContentFormValues) {
     setSubmitError(undefined);
-    if (mainImageUploadRef.current || overviewImageUploadRef.current) {
-      setSubmitError("انتظر اكتمال رفع الصورة قبل الحفظ. لم تُرسل أي تغييرات بعد.");
-      return;
-    }
     Object.assign(values, applyCountrySeoDefaults(values, countryRecord));
-    const validation = validateContentValues("countries", values);
+    const validation = validateContentValues("countries", values, {
+      pendingImageFields: new Set(
+        Object.entries(pendingImages)
+          .filter(([, file]) => Boolean(file))
+          .map(([field]) => field),
+      ),
+    });
     if (Object.keys(validation).length) {
       for (const [name, message] of Object.entries(validation)) {
         setError(name, { type: "validate", message });
@@ -269,16 +270,25 @@ export function CountryFormPage({ id }: { id?: string }) {
     if (submissionRef.current || create.isPending || update.isPending) return;
     submissionRef.current = true;
     try {
+      const valuesWithUploadedImages = await imageUploads.uploadPending(
+        values,
+        pendingImages,
+        (field, url) => {
+          setValue(field, url, { shouldDirty: true, shouldValidate: true });
+          setPendingImages((current) => ({ ...current, [field]: undefined }));
+        },
+      );
       const payload =
         id && countryRecord
-          ? toContentPatch("countries", values, countryRecord, {
+          ? toContentPatch("countries", valuesWithUploadedImages, countryRecord, {
               statusChanged: Boolean(formState.dirtyFields.status),
             })
-          : toContentPayload("countries", values);
+          : toContentPayload("countries", valuesWithUploadedImages);
       if (id) await update.mutateAsync({ id, input: payload });
       else await create.mutateAsync(payload);
       router.replace("/admin/countries");
     } catch (error) {
+      if (error instanceof PendingImageUploadError) return;
       if (error instanceof StaleContentSessionError) return;
       const publicationRequirementsNotMet =
         getApiErrorCode(error) === "PUBLICATION_REQUIREMENTS_NOT_MET";
@@ -337,8 +347,7 @@ export function CountryFormPage({ id }: { id?: string }) {
   }
 
   const errors = formState.errors as Record<string, { message?: string }>;
-  const isImageUploadPending = mainImageUploading || overviewImageUploading;
-  const isPending = create.isPending || update.isPending || isImageUploadPending;
+  const isPending = create.isPending || update.isPending || Boolean(imageUploads.uploadingField);
   const currentStatus = (typeof watchedStatus === "string"
     ? watchedStatus
     : "DRAFT") as PublicationStatus;
@@ -748,6 +757,7 @@ export function CountryFormPage({ id }: { id?: string }) {
 
           <div className="grid gap-4 lg:grid-cols-2">
             <CountryImageCard
+              key={pendingImages.imageUrl ? `imageUrl-pending-${pendingImages.imageUrl.name}-${pendingImages.imageUrl.lastModified}-${pendingImages.imageUrl.size}` : `imageUrl-stored-${watchedImageUrl ?? ""}`}
               manualUrlAvailable={false}
               title="صورة غلاف الدولة"
               description={
@@ -767,10 +777,14 @@ export function CountryFormPage({ id }: { id?: string }) {
               altPlaceholder="مثال: الحرم الجامعي في إسطنبول"
               canClear={!isEditMode || !countryRecord?.imageUrl}
               disabled={isPending}
-              onUploadPendingChange={(pending) => {
-                mainImageUploadRef.current = pending;
-                setMainImageUploading(pending);
+              selectedFile={pendingImages.imageUrl}
+              onFileChange={(file) => {
+                imageUploads.clearError("imageUrl");
+                setPendingImages((current) => ({ ...current, imageUrl: file }));
               }}
+              uploading={imageUploads.uploadingField === "imageUrl"}
+              uploadProgress={imageUploads.progressByField.imageUrl}
+              uploadError={imageUploads.errorsByField.imageUrl}
               onUrlChange={(nextUrl) => {
                 setValue("imageUrl", nextUrl, { shouldDirty: true, shouldValidate: true });
                 clearErrors("imageUrl");
@@ -780,6 +794,7 @@ export function CountryFormPage({ id }: { id?: string }) {
             />
 
             <CountryImageCard
+              key={pendingImages.overviewImageUrl ? `overviewImageUrl-pending-${pendingImages.overviewImageUrl.name}-${pendingImages.overviewImageUrl.lastModified}-${pendingImages.overviewImageUrl.size}` : `overviewImageUrl-stored-${watchedOverviewUrl ?? ""}`}
               manualUrlAvailable={false}
               title="صورة النظرة العامة"
               description="صورة اختيارية تُعرض بجانب قسم النظرة العامة داخل صفحة الدولة."
@@ -791,10 +806,14 @@ export function CountryFormPage({ id }: { id?: string }) {
               altPlaceholder="مثال: مكتبة جامعية حديثة للطلبة الدوليين"
               canClear
               disabled={isPending}
-              onUploadPendingChange={(pending) => {
-                overviewImageUploadRef.current = pending;
-                setOverviewImageUploading(pending);
+              selectedFile={pendingImages.overviewImageUrl}
+              onFileChange={(file) => {
+                imageUploads.clearError("overviewImageUrl");
+                setPendingImages((current) => ({ ...current, overviewImageUrl: file }));
               }}
+              uploading={imageUploads.uploadingField === "overviewImageUrl"}
+              uploadProgress={imageUploads.progressByField.overviewImageUrl}
+              uploadError={imageUploads.errorsByField.overviewImageUrl}
               onUrlChange={(nextUrl) => {
                 setValue("overviewImageUrl", nextUrl, {
                   shouldDirty: true,

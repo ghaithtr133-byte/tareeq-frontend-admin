@@ -42,16 +42,25 @@ test("Country PATCH validation uses final values, including persisted cover data
   assert.equal(validateContentValues("countries", persisted).countryCover, countryCoverPublicationError);
 });
 
-test("overview and non-Country image alt validation remain conditional on an image", () => {
+test("optional secondary and other resource image fields do not invent an undocumented alt-text requirement", () => {
   const country = initialContentValues("countries");
   country.overviewImageUrl = "https://example.com/overview.jpg";
-  assert.equal(validateContentValues("countries", country).overviewImageAltAr, "يرجى إدخال النص البديل للصورة.");
+  assert.equal(validateContentValues("countries", country).overviewImageAltAr, undefined);
 
   const university = initialContentValues("universities");
   university.logoUrl = "https://example.com/logo.svg";
-  assert.equal(validateContentValues("universities", university).logoAltAr, "يرجى إدخال النص البديل للصورة.");
+  assert.equal(validateContentValues("universities", university).logoAltAr, undefined);
 
   const article = initialContentValues("articles");
   article.coverImageUrl = "https://example.com/cover.jpg";
-  assert.equal(validateContentValues("articles", article).coverImageAltAr, "يرجى إدخال النص البديل للصورة.");
+  assert.equal(validateContentValues("articles", article).coverImageAltAr, undefined);
+});
+
+test("a locally selected country cover satisfies the published pre-upload requirement", () => {
+  const values = initialContentValues("countries");
+  values.status = "PUBLISHED";
+  assert.equal(
+    validateContentValues("countries", values, { pendingImageFields: new Set(["imageUrl"]) }).countryCover,
+    undefined,
+  );
 });

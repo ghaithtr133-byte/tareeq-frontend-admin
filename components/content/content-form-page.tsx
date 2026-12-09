@@ -1,7 +1,6 @@
 "use client";
-/* eslint-disable @next/next/no-img-element */
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
@@ -36,18 +35,18 @@ import { ScholarshipOptionsModal } from "@/components/content/scholarship-option
 import { useScholarshipOptionCatalog } from "@/hook/queries/use-scholarship-option-queries";
 import type { ScholarshipOptionKind } from "@/lib/api-client/scholarship-options";
 import { DirectorySelector } from "@/components/universities/controls";
-import { ImageUpload } from "@/components/media/image-upload";
+import { ContentImageCard } from "@/components/content/content-image-card";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { SwitchToggle } from "@/components/ui/switch-toggle";
 import { ErrorState, LoadingState } from "@/components/dashboard/states";
 import {
   ChevronDownIcon,
   ChevronRightIcon,
-  ImageIcon,
   Settings2Icon,
   SpinnerIcon,
 } from "@/components/ui/admin-icons";
 import { useCreateContent, useUpdateContent } from "@/hook/mutations/use-content-mutations";
+import { PendingImageUploadError, usePendingImageUploads, type PendingImageFiles } from "@/hook/mutations/use-pending-image-uploads";
 import { useArticleContentSuggestions, useArticleSeoSuggestions } from "@/hook/mutations/use-article-ai-suggestions";
 import { useContentDetail, useContentSelector } from "@/hook/queries/use-content-queries";
 import { contentDefinitions, type ContentFieldDefinition } from "@/lib/content-config";
@@ -64,6 +63,7 @@ import { articleSlugConflictFallback, articleSlugFallback } from "@/lib/article-
 import { StaleContentSessionError } from "@/lib/content-session";
 import { contentErrorFieldName, contentSaveErrorMessage } from "@/lib/content-save-feedback";
 import { focusFirstInvalidField } from "@/lib/form-error-navigation";
+import { UniversityRelatedSaveError, type UniversityRelatedSaveCoordinator } from "@/lib/university-unified-save";
 import { useAdminAccess } from "@/providers/admin-access-provider";
 
 const inputClass =
@@ -150,7 +150,7 @@ const RESOURCE_SECTIONS: Record<AdminContentResource, FormSectionGroup[]> = {
       id: "media",
       title: "الصور والوسائط",
       description: "الصورة الرئيسية أو العلم وصورة النظرة العامة مع النص البديل.",
-      fieldNames: ["imageUrl", "imageAltAr", "overviewImageUrl", "overviewImageAltAr"],
+      fieldNames: [],
       mediaBlocks: ["primary", "country-overview"],
     },
     {
@@ -164,20 +164,20 @@ const RESOURCE_SECTIONS: Record<AdminContentResource, FormSectionGroup[]> = {
       id: "identity",
       title: "المعلومات الأساسية",
       // description: "الاسم الرسمي ونوع الجامعة وموقعها الجغرافي.",
-      fieldNames: ["nameAr", "officialName", "universityType", "countryId", "cityId", "cityAr"],
-    },
-    {
-      id: "overview",
-      title: "نظرة عامة عن الجامعة",
-      // description: "المحتوى التعريفي والموقع الرسمي المعتمد.",
-      fieldNames: ["summaryAr", "overviewAr", "officialWebsite"],
+      fieldNames: ["nameAr", "officialName", "universityType", "countryId", "cityId", "cityAr", "summaryAr"],
     },
     {
       id: "media",
       title: "الشعار وصورة الغلاف",
       // description: "رفع ومعاينة شعار الجامعة وصورة الحرم الجامعي.",
-      fieldNames: ["logoUrl", "logoAltAr", "imageUrl", "imageAltAr"],
+      fieldNames: [],
       mediaBlocks: ["university-logo", "primary"],
+    },
+    {
+      id: "overview",
+      title: "نظرة عامة عن الجامعة",
+      // description: "المحتوى التعريفي والموقع الرسمي المعتمد.",
+      fieldNames: ["overviewAr", "officialWebsite"],
     },
     {
       id: "publishing",
@@ -210,7 +210,7 @@ const RESOURCE_SECTIONS: Record<AdminContentResource, FormSectionGroup[]> = {
     {
       id: "media",
       title: "الصورة التعريفية",
-      fieldNames: ["imageUrl", "imageAltAr"],
+      fieldNames: [],
       mediaBlocks: ["primary"],
     },
     {
@@ -233,7 +233,7 @@ const RESOURCE_SECTIONS: Record<AdminContentResource, FormSectionGroup[]> = {
     {
       id: "media",
       title: "الصورة التعريفية",
-      fieldNames: ["imageUrl", "imageAltAr"],
+      fieldNames: [],
       mediaBlocks: ["primary"],
     },
     {
@@ -264,7 +264,7 @@ const RESOURCE_SECTIONS: Record<AdminContentResource, FormSectionGroup[]> = {
     {
       id: "media",
       title: "صورة المقال",
-      fieldNames: ["coverImageUrl", "coverImageAltAr"],
+      fieldNames: [],
       mediaBlocks: ["primary"],
     },
     {
@@ -309,54 +309,16 @@ function universitySlugFallback(officialName: unknown): string {
     .slice(0, 120);
 }
 
-function ImagePreview({ url, title = "معاينة الصورة" }: { url?: string; title?: string }) {
-  const validUrl = Boolean(url && /^https?:\/\//.test(url));
-  const [state, setState] = useState<
-    "empty" | "invalid" | "loading" | "loaded" | "unavailable"
-  >(!url ? "empty" : validUrl ? "loading" : "invalid");
-
-  const detail =
-    state === "empty"
-      ? "لم يُدخل رابط صورة بعد."
-      : state === "invalid"
-        ? "رابط الصورة غير صالح للمعاينة. استخدم رابطًا يبدأ بـ http أو https."
-        : "تعذّر تحميل معاينة الصورة. سيُحفظ الرابط المدخل دون تغيير.";
-
-  return (
-    <div
-      className="rounded-xl border border-[var(--line)] bg-[var(--surface-subtle)] p-3.5"
-      aria-live="polite"
-    >
-      <div className="mb-2 flex items-center gap-2 text-xs font-bold text-[var(--navy)]">
-        <ImageIcon className="size-4 text-[var(--gold-dark)]" />
-        <span>{title}</span>
-      </div>
-      {validUrl && state !== "unavailable" ? (
-        <img
-          src={url}
-          alt={title}
-          onLoad={() => setState("loaded")}
-          onError={() => setState("unavailable")}
-          className={`max-h-56 max-w-full rounded-lg border border-[var(--line)] bg-white object-contain ${
-            state === "loading" ? "min-h-24" : ""
-          }`}
-        />
-      ) : null}
-      {state !== "loaded" ? (
-        <p className="rounded-lg border border-dashed border-[var(--line)] bg-white px-3 py-4 text-xs leading-5 text-[var(--muted)]">
-          {detail}
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
 export function ContentFormPage({
   resource,
   id,
+  universityRelatedSections,
+  universityRelatedSave,
 }: {
   resource: AdminContentResource;
   id?: string;
+  universityRelatedSections?: ReactNode;
+  universityRelatedSave?: UniversityRelatedSaveCoordinator;
 }) {
   const router = useRouter();
   const access = useAdminAccess();
@@ -380,6 +342,7 @@ export function ContentFormPage({
   });
   const create = useCreateContent(resource);
   const update = useUpdateContent(resource);
+  const imageUploads = usePendingImageUploads(resource);
   const contentSuggestions = useArticleContentSuggestions();
   const seoSuggestions = useArticleSeoSuggestions();
 
@@ -392,6 +355,7 @@ export function ContentFormPage({
   const [hardDeleteOpen, setHardDeleteOpen] = useState(false);
 
   const [submitError, setSubmitError] = useState<string>();
+  const [pendingImages, setPendingImages] = useState<PendingImageFiles>({});
   const [relationshipChecks, setRelationshipChecks] = useState(0);
   const [contentSuggestion, setContentSuggestion] = useState<ArticleContentSuggestionState>();
   const [articleAiError, setArticleAiError] = useState<ReturnType<typeof articleAiSuggestionError>>();
@@ -399,6 +363,7 @@ export function ContentFormPage({
   const [pendingArticleSave, setPendingArticleSave] = useState<PendingArticleSave>();
   const [seoFailure, setSeoFailure] = useState<ReturnType<typeof articleAiSuggestionError>>();
   const [saveConflict, setSaveConflict] = useState<ArticleSaveConflict>();
+  const [createdRecord, setCreatedRecord] = useState<ContentRecord>();
   const submissionRef = useRef(false);
   const articleAiRequestRef = useRef<"content" | "seo" | undefined>(undefined);
   const articleAiAbortRef = useRef<AbortController | undefined>(undefined);
@@ -664,9 +629,30 @@ export function ContentFormPage({
           }
         }
       }
+      valuesForPersistence = await imageUploads.uploadPending(
+        valuesForPersistence,
+        pendingImages,
+        (field, url) => {
+          setValue(field, url, { shouldDirty: true, shouldValidate: true });
+          setPendingImages((current) => ({ ...current, [field]: undefined }));
+        },
+      );
+      const persistedRecord = (detail.data as ContentRecord | undefined) ?? createdRecord;
+      const persistedId = id ?? createdRecord?.id;
+      if (
+        resource === "universities" &&
+        persistedId &&
+        universityRelatedSave?.hasPendingChanges &&
+        !formState.isDirty &&
+        !Object.values(pendingImages).some(Boolean)
+      ) {
+        await universityRelatedSave.save(persistedId);
+        router.replace(`/admin/${resource}`);
+        return;
+      }
       const contentPayload =
-        id && detail.data
-          ? toContentPatch(resource, valuesForPersistence, detail.data as ContentRecord, {
+        persistedId && persistedRecord
+          ? toContentPatch(resource, valuesForPersistence, persistedRecord, {
               statusChanged: Boolean(formState.dirtyFields.status),
             })
           : toContentPayload(resource, valuesForPersistence);
@@ -674,22 +660,41 @@ export function ContentFormPage({
         resource === "articles" && options?.seoMode === "deterministic"
           ? withDeterministicArticleSeo(contentPayload as ArticleInput)
           : contentPayload;
-      if (id) {
-        await update.mutateAsync({ id, input: payload });
+      let savedRecord: ContentRecord | undefined = persistedRecord;
+      if (persistedId) {
+        if (!createdRecord || formState.isDirty) {
+          savedRecord = await update.mutateAsync({ id: persistedId, input: payload }) as ContentRecord;
+        }
       } else {
         try {
-          await create.mutateAsync(payload);
+          savedRecord = await create.mutateAsync(payload) as ContentRecord;
         } catch (error) {
           if (resource !== "articles" || getApiErrorCode(error) !== "SLUG_CONFLICT") throw error;
           const articlePayload = payload as ArticleInput;
           const slug = articleSlugConflictFallback(articlePayload.slug, values.titleAr, values.titleEn);
           if (slug.length < 2) throw error;
-          await create.mutateAsync({ ...articlePayload, slug });
+          savedRecord = await create.mutateAsync({ ...articlePayload, slug }) as ContentRecord;
         }
+        if (savedRecord) {
+          setCreatedRecord(savedRecord);
+          reset(initialContentValues(resource, savedRecord));
+        }
+      }
+      if (resource === "universities" && universityRelatedSave?.hasPendingChanges) {
+        const relatedUniversityId = persistedId ?? savedRecord?.id;
+        if (!relatedUniversityId) throw new UniversityRelatedSaveError("university-programs");
+        if (savedRecord) reset(initialContentValues(resource, savedRecord));
+        await universityRelatedSave.save(relatedUniversityId);
       }
       router.replace(`/admin/${resource}`);
     } catch (error) {
+      if (error instanceof PendingImageUploadError) return;
       if (error instanceof StaleContentSessionError) return;
+      if (error instanceof UniversityRelatedSaveError) {
+        setSubmitError("تم حفظ الجامعة، لكن تعذّر حفظ أحد الأقسام المرتبطة. لم تُفقد التغييرات المتبقية.");
+        focusFirstInvalidField([error.sectionId]);
+        return;
+      }
       const fieldErrors = getArabicApiFieldErrors(error, {
         imageUrl: "يرجى إدخال رابط صالح للصورة.",
         imageAltAr: "يرجى إدخال النص البديل للصورة.",
@@ -783,15 +788,10 @@ export function ContentFormPage({
       />
     );
 
-  const preview = typeof watchedImage === "string" ? watchedImage.trim() : undefined;
-  const overviewPreview =
-    typeof watchedOverviewImage === "string" ? watchedOverviewImage.trim() : undefined;
-  const logoPreview =
-    typeof watchedLogoImage === "string" ? watchedLogoImage.trim() : undefined;
 
   const errors = formState.errors as Record<string, { message?: string }>;
   const formId = `content-form-${resource}-${id ?? "new"}`;
-  const isPending = create.isPending || update.isPending || relationshipChecks > 0 || currentArticleAiBusy;
+  const isPending = create.isPending || update.isPending || relationshipChecks > 0 || currentArticleAiBusy || Boolean(imageUploads.uploadingField);
   const submitLabel = id ? "حفظ التغييرات" : createSubmitLabels[resource];
   const universityCityLabel =
     resource === "universities" ? (detail.data as University | undefined)?.city?.nameAr : undefined;
@@ -1166,86 +1166,98 @@ export function ContentFormPage({
             {section.mediaBlocks?.length ? (
               <div className="grid gap-4 lg:grid-cols-2">
                 {section.mediaBlocks.includes("university-logo") ? (
-                  <div className="space-y-3">
-                    <ImagePreview key={`logo-${logoPreview ?? ""}`} url={logoPreview} title="معاينة شعار الجامعة" />
-                    <ImageUpload
-                      resource="universities"
-                      label="رفع شعار الجامعة"
-                      manualUrlAvailable={false}
-                      inputId="universities-logoUrl"
-                      error={errors.logoUrl?.message}
-                      disabled={isPending}
-                      onUploaded={(url) =>
-                        setValue("logoUrl", url, { shouldDirty: true })
-                      }
-                    />
-                  </div>
+                  <ContentImageCard
+                    key={pendingImages.logoUrl ? `logoUrl-pending-${pendingImages.logoUrl.name}-${pendingImages.logoUrl.lastModified}-${pendingImages.logoUrl.size}` : `logoUrl-stored-${watchedLogoImage ?? ""}`}
+                    title="شعار الجامعة"
+                    description="صورة اختيارية لهوية الجامعة."
+                    urlFieldId="universities-logoUrl"
+                    altFieldId="universities-logoAltAr"
+                    urlValue={typeof watchedLogoImage === "string" ? watchedLogoImage : ""}
+                    urlError={errors.logoUrl?.message}
+                    altError={errors.logoAltAr?.message}
+                    altPlaceholder="مثال: شعار الجامعة الرسمي"
+                    manualUrlAvailable={false}
+                    disabled={isPending}
+                    selectedFile={pendingImages.logoUrl}
+                    onFileChange={(file) => {
+                      imageUploads.clearError("logoUrl");
+                      setPendingImages((current) => ({ ...current, logoUrl: file }));
+                    }}
+                    uploading={imageUploads.uploadingField === "logoUrl"}
+                    uploadProgress={imageUploads.progressByField.logoUrl}
+                    uploadError={imageUploads.errorsByField.logoUrl}
+                    onUrlChange={(url) => setValue("logoUrl", url, { shouldDirty: true, shouldValidate: true })}
+                    urlInputProps={register("logoUrl")}
+                    altInputProps={register("logoAltAr")}
+                  />
                 ) : null}
 
                 {section.mediaBlocks.includes("primary") ? (
-                  <div className="space-y-3">
-                    <ImagePreview
-                      key={preview ?? ""}
-                      url={preview}
-                      title={
-                        resource === "countries"
-                          ? "معاينة العلم / الصورة الرئيسية"
-                          : resource === "universities"
-                            ? "معاينة صورة الغلاف"
-                            : resource === "articles"
-                              ? "معاينة صورة الغلاف"
-                              : "معاينة الصورة"
-                      }
-                    />
-                    <ImageUpload
-                      resource={resource}
-                      label={
-                        resource === "countries"
-                          ? "رفع صورة الدولة / العلم"
-                          : resource === "universities"
-                            ? "رفع صورة غلاف الجامعة"
-                            : resource === "articles"
-                              ? "رفع صورة المقال"
-                            : "رفع صورة جديدة"
-                      }
-                      manualUrlAvailable={resource !== "universities" && resource !== "articles"}
-                      inputId={`${resource}-${imageField}`}
-                      error={errors[imageField]?.message}
-                      disabled={isPending}
-                      onUploaded={(url) =>
-                        setValue(imageField, url, { shouldDirty: true })
-                      }
-                    />
-                  </div>
+                  <ContentImageCard
+                    key={pendingImages[imageField] ? `${imageField}-pending-${pendingImages[imageField]!.name}-${pendingImages[imageField]!.lastModified}-${pendingImages[imageField]!.size}` : `${imageField}-stored-${watchedImage ?? ""}`}
+                    title={resource === "universities" ? "صورة غلاف الجامعة" : resource === "articles" ? "صورة غلاف المقال" : "الصورة الرئيسية"}
+                    description="يمكن اختيار الصورة الآن؛ سترفع تلقائيًا عند حفظ النموذج."
+                    urlFieldId={`${resource}-${imageField}`}
+                    altFieldId={`${resource}-${imageField === "coverImageUrl" ? "coverImageAltAr" : "imageAltAr"}`}
+                    urlValue={typeof watchedImage === "string" ? watchedImage : ""}
+                    urlError={errors[imageField]?.message}
+                    altError={errors[imageField === "coverImageUrl" ? "coverImageAltAr" : "imageAltAr"]?.message}
+                    altPlaceholder="مثال: صورة توضيحية مناسبة للمحتوى"
+                    manualUrlAvailable={false}
+                    disabled={isPending}
+                    selectedFile={pendingImages[imageField]}
+                    onFileChange={(file) => {
+                      imageUploads.clearError(imageField);
+                      setPendingImages((current) => ({ ...current, [imageField]: file }));
+                    }}
+                    uploading={imageUploads.uploadingField === imageField}
+                    uploadProgress={imageUploads.progressByField[imageField]}
+                    uploadError={imageUploads.errorsByField[imageField]}
+                    onUrlChange={(url) => setValue(imageField, url, { shouldDirty: true, shouldValidate: true })}
+                    urlInputProps={register(imageField)}
+                    altInputProps={register(imageField === "coverImageUrl" ? "coverImageAltAr" : "imageAltAr")}
+                  />
                 ) : null}
 
                 {section.mediaBlocks.includes("country-overview") ? (
-                  <div className="space-y-3">
-                    <ImagePreview
-                      key={`overview-${overviewPreview ?? ""}`}
-                      url={overviewPreview}
-                      title="معاينة صورة النظرة العامة"
-                    />
-                    <ImageUpload
-                      resource="countries"
-                      label="رفع صورة النظرة العامة"
-                      disabled={isPending}
-                      onUploaded={(url) =>
-                        setValue("overviewImageUrl", url, { shouldDirty: true })
-                      }
-                    />
-                  </div>
+                  <ContentImageCard
+                    key={pendingImages.overviewImageUrl ? `overviewImageUrl-pending-${pendingImages.overviewImageUrl.name}-${pendingImages.overviewImageUrl.lastModified}-${pendingImages.overviewImageUrl.size}` : `overviewImageUrl-stored-${watchedOverviewImage ?? ""}`}
+                    title="صورة النظرة العامة"
+                    description="صورة اختيارية لقسم النظرة العامة."
+                    urlFieldId="countries-overviewImageUrl"
+                    altFieldId="countries-overviewImageAltAr"
+                    urlValue={typeof watchedOverviewImage === "string" ? watchedOverviewImage : ""}
+                    urlError={errors.overviewImageUrl?.message}
+                    altError={errors.overviewImageAltAr?.message}
+                    altPlaceholder="مثال: طلبة في الحرم الجامعي"
+                    disabled={isPending}
+                    selectedFile={pendingImages.overviewImageUrl}
+                    onFileChange={(file) => {
+                      imageUploads.clearError("overviewImageUrl");
+                      setPendingImages((current) => ({ ...current, overviewImageUrl: file }));
+                    }}
+                    uploading={imageUploads.uploadingField === "overviewImageUrl"}
+                    uploadProgress={imageUploads.progressByField.overviewImageUrl}
+                    uploadError={imageUploads.errorsByField.overviewImageUrl}
+                    onUrlChange={(url) => setValue("overviewImageUrl", url, { shouldDirty: true, shouldValidate: true })}
+                    urlInputProps={register("overviewImageUrl")}
+                    altInputProps={register("overviewImageAltAr")}
+                  />
                 ) : null}
               </div>
             ) : null}
           </section>
         ))}
+      </form>
 
-        {/* Desktop Actions */}
-        <div className="hidden border-t border-[var(--line)] pt-5 sm:block">
+      {resource === "universities" ? universityRelatedSections : null}
+
+      {/* Desktop Actions */}
+      <div className="hidden border-t border-[var(--line)] pt-5 sm:block">
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="submit"
+              form={formId}
               disabled={isPending}
               className="inline-flex h-11 items-center gap-2 rounded-xl bg-[var(--navy)] px-5 text-sm font-bold text-white transition-colors hover:bg-[var(--navy-light)] disabled:cursor-wait disabled:opacity-60"
             >
@@ -1261,8 +1273,7 @@ export function ContentFormPage({
             </Link>
           </div>
           <div className="mt-3 max-w-xl"><SaveErrorMessage message={submitError} /></div>
-        </div>
-      </form>
+      </div>
 
       {canHardDelete ? (
         <section className="rounded-2xl border border-red-200 bg-red-50/60 p-5 sm:p-6">

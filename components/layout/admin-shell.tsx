@@ -38,6 +38,7 @@ type AdminShellProps = {
 };
 
 const groupOrder: readonly AdminNavigationGroup[] = ["overview", "content", "submissions", "system"];
+let desktopSidebarScrollTop = 0;
 
 function AdminLogo({ compact = false }: { compact?: boolean }) {
   return (
@@ -89,6 +90,7 @@ function Sidebar({
   onNavigate: () => void;
 }) {
   const items = navigationForRole(user.role);
+  const navigationRef = useRef<HTMLElement>(null);
   const groupedItems = useMemo(() => {
     const map = new Map<AdminNavigationGroup, AdminNavigationItem[]>();
     for (const group of groupOrder) map.set(group, []);
@@ -99,6 +101,10 @@ function Sidebar({
       .map((group) => ({ group, label: adminNavigationGroupLabels[group], items: map.get(group) ?? [] }))
       .filter((section) => section.items.length > 0);
   }, [items]);
+
+  useEffect(() => {
+    if (!mobile && navigationRef.current) navigationRef.current.scrollTop = desktopSidebarScrollTop;
+  }, [mobile]);
 
   return (
     <aside
@@ -111,7 +117,14 @@ function Sidebar({
         <BrandMark collapsed={collapsed} />
       </div>
 
-      <nav className="mt-4 min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain pl-0.5 [scrollbar-width:thin]" aria-label="الأقسام">
+      <nav
+        ref={navigationRef}
+        onScroll={(event) => {
+          if (!mobile) desktopSidebarScrollTop = event.currentTarget.scrollTop;
+        }}
+        className="admin-sidebar-scrollbar mt-4 min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain pl-0.5"
+        aria-label="الأقسام"
+      >
         {groupedItems.map((section) => (
           <div key={section.group}>
             {!collapsed ? (

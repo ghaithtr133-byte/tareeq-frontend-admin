@@ -28,6 +28,7 @@ html {
   max-width: 100%;
   background: var(--background);
   overflow-x: clip;
+  scrollbar-width: none;
 }
 
 body {
@@ -37,7 +38,41 @@ body {
   font-family: var(--font-arabic), "Noto Sans Arabic", "Segoe UI", Tahoma, Arial, sans-serif;
   max-width: 100%;
   overflow-x: clip;
+  scrollbar-width: none;
   -webkit-font-smoothing: antialiased;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar {
+  display: none;
+}
+
+.admin-sidebar-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.48) transparent;
+}
+
+.admin-sidebar-scrollbar::-webkit-scrollbar {
+  width: 6px;
+}
+
+.admin-sidebar-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.admin-sidebar-scrollbar::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.48);
+}
+
+.admin-sidebar-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.72);
+}
+
+.admin-sidebar-scrollbar::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 body > div {
