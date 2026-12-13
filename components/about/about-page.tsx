@@ -357,8 +357,12 @@ function AboutEditor({ baseline }: { baseline: AboutUsAdmin | null }) {
                   key={pendingIntroImage ? `introImageUrl-pending-${pendingIntroImage.name}-${pendingIntroImage.lastModified}-${pendingIntroImage.size}` : `introImageUrl-stored-${edits.introImageUrl ?? baseline?.introImageUrl ?? ""}`}
                   label="صورة المقدمة"
                   file={pendingIntroImage}
-                  existingUrl={edits.introImageUrl ?? baseline?.introImageUrl}
+                  existingUrl={edits.introImageUrl === undefined ? baseline?.introImageUrl : edits.introImageUrl}
                   onFileChange={setPendingIntroImage}
+                  onRemoveExisting={() => {
+                    setPendingIntroImage(undefined);
+                    setField("introImageUrl", null);
+                  }}
                   disabled={mutation.isPending || Boolean(imageUploads.uploadingField)}
                   uploading={imageUploads.uploadingField === "introImageUrl"}
                   progress={imageUploads.progressByField.introImageUrl}

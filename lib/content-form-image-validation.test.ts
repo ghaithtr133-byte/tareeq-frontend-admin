@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { countryCoverPublicationError, initialContentValues, validateContentValues } from "@/lib/content-form";
+import { countryCoverPublicationError, imagePublicationError, initialContentValues, validateContentValues } from "@/lib/content-form";
 
 test("Country publication accepts each cover field independently and requires one only when published", () => {
+  assert.equal(countryCoverPublicationError, "يرجى اختيار صورة أو إدخال النص البديل قبل النشر.");
   const coverCases = [
     { imageUrl: "", imageAltAr: "", publicationError: countryCoverPublicationError },
     { imageUrl: "https://example.com/cover.jpg", imageAltAr: "", publicationError: undefined },
@@ -25,21 +26,52 @@ test("Country publication accepts each cover field independently and requires on
 
   const invalidUrl = initialContentValues("countries");
   Object.assign(invalidUrl, { status: "PUBLISHED", imageUrl: "not-a-url" });
-  assert.equal(validateContentValues("countries", invalidUrl).imageUrl, "أدخل رابطًا صالحًا.");
+  assert.equal(validateContentValues("countries", invalidUrl).imageUrl, "رابط الصورة المحفوظ غير صالح.");
 });
 
-test("Country PATCH validation uses final values, including persisted cover data and an explicit clear", () => {
+test("Country PATCH validation uses final values and preserves the documented existing-PUBLISHED exception", () => {
   const persisted = initialContentValues("countries");
   Object.assign(persisted, {
     status: "PUBLISHED",
     imageUrl: "https://example.com/persisted-cover.jpg",
     imageAltAr: "غلاف محفوظ",
   });
-  assert.equal(validateContentValues("countries", persisted).countryCover, undefined);
+  assert.equal(validateContentValues("countries", persisted, { publicationBaselineStatus: "PUBLISHED" }).countryCover, undefined);
 
   persisted.imageUrl = "";
   persisted.imageAltAr = "";
-  assert.equal(validateContentValues("countries", persisted).countryCover, countryCoverPublicationError);
+  assert.equal(validateContentValues("countries", persisted, { publicationBaselineStatus: "PUBLISHED" }).countryCover, undefined);
+  assert.equal(validateContentValues("countries", persisted, { publicationBaselineStatus: "DRAFT" }).countryCover, countryCoverPublicationError);
+});
+
+test("deployed primary-image rules are shared by Universities, Scholarships, Services, and Articles", () => {
+  const resources = [
+    ["universities", "imageUrl", "imageAltAr"],
+    ["scholarships", "imageUrl", "imageAltAr"],
+    ["services", "imageUrl", "imageAltAr"],
+    ["articles", "coverImageUrl", "coverImageAltAr"],
+  ] as const;
+
+  for (const [resource, imageField, altField] of resources) {
+    const missing = initialContentValues(resource);
+    missing.status = "PUBLISHED";
+    assert.equal(validateContentValues(resource, missing).imagePublication, imagePublicationError);
+
+    const imageOnly = initialContentValues(resource);
+    Object.assign(imageOnly, { status: "PUBLISHED", [imageField]: "https://example.com/image.jpg" });
+    assert.equal(validateContentValues(resource, imageOnly).imagePublication, undefined);
+
+    const altOnly = initialContentValues(resource);
+    Object.assign(altOnly, { status: "PUBLISHED", [altField]: "وصف الصورة" });
+    assert.equal(validateContentValues(resource, altOnly).imagePublication, undefined);
+
+    const pending = initialContentValues(resource);
+    pending.status = "PUBLISHED";
+    assert.equal(
+      validateContentValues(resource, pending, { pendingImageFields: new Set([imageField]) }).imagePublication,
+      undefined,
+    );
+  }
 });
 
 test("optional secondary and other resource image fields do not invent an undocumented alt-text requirement", () => {

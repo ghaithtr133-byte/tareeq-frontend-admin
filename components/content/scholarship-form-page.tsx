@@ -12,6 +12,7 @@ import {
 } from "@/lib/api-client/content";
 import {
   arabicApiErrorMessage,
+  getApiErrorCode,
   getArabicApiFieldErrors,
   normalizeApiError,
 } from "@/lib/api-client/error";
@@ -47,6 +48,7 @@ import type { ScholarshipOptionKind } from "@/lib/api-client/scholarship-options
 import { publicationStatusOptions } from "@/lib/content-config";
 import {
   applyScholarshipSeoDefaults,
+  imagePublicationError,
   initialContentValues,
   scholarshipSummaryRequired,
   toContentPayload,
@@ -195,10 +197,17 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
     name: "applicationStatus",
   });
   const watchedImageUrl = useWatch({ control: form.control, name: "imageUrl" });
+  const watchedImageAlt = useWatch({ control: form.control, name: "imageAltAr" });
   const watchedFeatured = useWatch({ control: form.control, name: "featured" });
   const watchedStatus = useWatch({ control: form.control, name: "status" });
 
   const scholarshipRecord = detail.data as Scholarship | undefined;
+
+  useEffect(() => {
+    if (pendingImages.imageUrl || String(watchedImageUrl ?? "").trim() || String(watchedImageAlt ?? "").trim()) {
+      clearErrors("imagePublication");
+    }
+  }, [clearErrors, pendingImages.imageUrl, watchedImageAlt, watchedImageUrl]);
   const summaryIsRequired = scholarshipSummaryRequired(
     { status: watchedStatus },
     scholarshipRecord?.status,
@@ -474,7 +483,12 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
       ? "scholarships-slug-fallback"
       : `scholarships-${firstKey}`;
 
-    focusFirstInvalidField([targetId, ...keys.map((key) => `scholarships-${key}`)]);
+    focusFirstInvalidField([
+      targetId,
+      ...keys.map((key) =>
+        key === "imagePublication" ? "scholarships-imageUrl-upload" : `scholarships-${key}`,
+      ),
+    ]);
   }
 
   async function submit(values: ContentFormValues) {
@@ -487,6 +501,12 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
 
     const validation = validateContentValues("scholarships", values, {
       scholarshipBaselineStatus: scholarshipRecord?.status,
+      publicationBaselineStatus: scholarshipRecord?.status,
+      pendingImageFields: new Set(
+        Object.entries(pendingImages)
+          .filter(([, file]) => Boolean(file))
+          .map(([field]) => field),
+      ),
     });
     const selectedOptions = [
       [
@@ -555,15 +575,23 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
     } catch (error) {
       if (error instanceof PendingImageUploadError) return;
       if (error instanceof StaleContentSessionError) return;
+      const publicationRequirementsNotMet =
+        getApiErrorCode(error) === "PUBLICATION_REQUIREMENTS_NOT_MET";
       const fieldErrors = getArabicApiFieldErrors(error, {
-        imageUrl: "يرجى إدخال رابط صالح للصورة.",
+        imageUrl: "رابط صورة المنحة المحفوظ غير صالح.",
         imageAltAr: "يرجى إدخال النص البديل للصورة.",
       });
       const flatFieldErrors: Record<string, string> = {};
       for (const [name, messages] of Object.entries(fieldErrors)) {
+        if (publicationRequirementsNotMet && (name === "imageUrl" || name === "imageAltAr")) continue;
         const msg = scholarshipFieldErrorMessage(name, messages[0]);
         flatFieldErrors[name] = msg;
         setError(name, { type: "server", message: msg });
+      }
+      if (publicationRequirementsNotMet) {
+        const message = imagePublicationError;
+        flatFieldErrors.imagePublication = message;
+        setError("imagePublication", { type: "server", message });
       }
       const normalized = normalizeApiError(error);
       if (normalized.kind !== "cancelled") {
@@ -1289,6 +1317,9 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
             manualUrlAvailable={false}
             title="صورة المنحة التعريفية"
             description=""
+            publicationHelperText="للنشر، يكفي اختيار صورة أو إدخال نص بديل."
+            uploadControlId="scholarships-imageUrl-upload"
+            sectionError={errors.imagePublication?.message}
             // description="تظهر في بطاقة المنحة وفي أعلى صفحة التفاصيل (نسبة أفقية واضحة)."
             urlFieldId="scholarships-imageUrl"
             altFieldId="scholarships-imageAltAr"
@@ -1330,8 +1361,8 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
               </p> */}
             </div>
 
-            <div className="grid gap-4 md:grid-cols-2 md:items-start">
-              <div>
+            <div className="flex flex-wrap items-end gap-4">
+              <div className="w-full sm:w-64">
                 <label
                   htmlFor="scholarships-status"
                   className="block text-[14px] sm:text-[15px] font-semibold text-[var(--navy)]"
@@ -1363,10 +1394,10 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
                 </p> */}
               </div>
 
-              <div className="md:pt-7">
+              <div className="w-full sm:w-auto">
                 <SwitchToggle
                   id="scholarships-featured"
-                  label="إظهار كمنحة مميزة"
+                  label="محتوى مميز"
                   // description="تبرز هذه المنحة في الواجهة الرئيسية وقسم المنح الموصى بها."
                   checked={Boolean(watchedFeatured)}
                   showStarIcon

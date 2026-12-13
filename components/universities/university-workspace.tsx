@@ -13,7 +13,7 @@ import type { University } from "@/lib/api-client/content";
 import { normalizeApiError } from "@/lib/api-client/error";
 import { ContentFormPage } from "@/components/content/content-form-page";
 import { StatusBadge } from "@/components/content/status-badge";
-import { ErrorState, EmptyState, LoadingState } from "@/components/dashboard/states";
+import { ErrorState, LoadingState } from "@/components/dashboard/states";
 import { useContentDetail } from "@/hook/queries/use-content-queries";
 import { useUniversitySection, useGalleryOrder } from "@/hook/queries/use-university-management";
 import { useStudyLanguageCatalog } from "@/hook/queries/use-study-languages";
@@ -55,9 +55,9 @@ import { UniversityRelatedSaveError, type UniversityRelatedSaveCoordinator } fro
 
 const labels: Record<UniversitySection | "overview", string> = {
   overview: "بيانات الجامعة",
-  programs: "البرامج والرسوم",
-  "admission-requirements": "متطلبات القبول",
-  gallery: "معرض الصور",
+  programs: "التخصصات والرسوم",
+  "admission-requirements": "شروط القبول",
+  gallery: "صور الجامعة",
 };
 
 const statusFilterLabels: Record<(typeof publicationStates)[number], string> = {
@@ -76,9 +76,9 @@ type PendingUniversitySection = {
 };
 
 const addLabels: Record<UniversitySection, string> = {
-  programs: "إضافة برنامج",
-  "admission-requirements": "إضافة شرط قبول",
-  gallery: "إضافة صورة",
+  programs: "إضافة برنامج آخر",
+  "admission-requirements": "إضافة شرط قبول آخر",
+  gallery: "إضافة صورة أخرى",
 };
 
 const sectionAnchors: Record<UniversitySection, "university-programs" | "university-admission-requirements" | "university-gallery"> = {
@@ -255,6 +255,7 @@ function OrderEditor({
 
       <div className="flex flex-wrap gap-2">
         <button
+          type="button"
           className={primaryButtonClass}
           disabled={stale || mutation.isPending || !order.length}
           onClick={async () => {
@@ -275,7 +276,7 @@ function OrderEditor({
         >
           حفظ الترتيب
         </button>
-        <button className={buttonClass} disabled={mutation.isPending} onClick={close}>
+        <button type="button" className={buttonClass} disabled={mutation.isPending} onClick={close}>
           إغلاق الترتيب
         </button>
       </div>
@@ -301,10 +302,10 @@ function GalleryOrder({
           : "تعذّر تحميل المجموعة الكاملة. لا يمكن إرسال ترتيب جزئي."}
       </p>
       <div className="flex gap-2">
-        <button className={primaryButtonClass} onClick={() => void query.refetch()}>
+        <button type="button" className={primaryButtonClass} onClick={() => void query.refetch()}>
           إعادة تحميل المجموعة
         </button>
-        <button className={buttonClass} onClick={close}>
+        <button type="button" className={buttonClass} onClick={close}>
           إلغاء الترتيب
         </button>
       </div>
@@ -328,7 +329,7 @@ function SectionPanel<K extends UniversitySection>({
   onDiscardDraft?: (id: string) => void;
 }) {
   const [params, setParams] = useState<ManagementListParams>({ page: 1, limit: 12 });
-  const [editor, setEditor] = useState<SectionRecords[K] | "new">();
+  const [editor, setEditor] = useState<SectionRecords[K] | "new" | undefined>("new");
   const [ordering, setOrdering] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -358,37 +359,26 @@ function SectionPanel<K extends UniversitySection>({
       params.status,
   );
 
-  const close = (saved = false) => {
+  const close = (outcome?: "saved" | "queued") => {
     setEditor(undefined);
-    setNotice(saved ? "تم حفظ السجل بنجاح." : "");
+    setNotice(
+      outcome === "queued"
+        ? "سيُحفظ السجل مع بيانات الجامعة عند الضغط على الحفظ النهائي."
+        : outcome === "saved"
+          ? "تم حفظ السجل بنجاح."
+          : "",
+    );
   };
 
   return (
     <section id={sectionAnchors[section]} className="scroll-mt-24 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-bold text-[var(--navy)]">{labels[section]}</h2>
-          {list.data ? (
-            <p className="mt-0.5 text-xs text-[var(--muted)] tabular-nums">
-              إجمالي السجلات المطابقة: {list.data.pagination.total}
-            </p>
-          ) : null}
-        </div>
+        <h4 className="text-sm font-bold text-[var(--navy)]">{labels[section]}</h4>
 
         <div className="flex flex-wrap gap-2">
-          <button
-            className={primaryButtonClass}
-            disabled={Boolean(editor) || ordering}
-            onClick={() => {
-              setNotice("");
-              setEditor("new");
-            }}
-          >
-            <PlusIcon className="size-4" />
-            <span>{addLabels[section]}</span>
-          </button>
           {section === "gallery" && universityId ? (
             <button
+              type="button"
               className={buttonClass}
               disabled={Boolean(editor) || ordering}
               onClick={() => setOrdering(true)}
@@ -444,7 +434,7 @@ function SectionPanel<K extends UniversitySection>({
         </div>
 
         <div className="contents">
-          {section === "programs" ? (
+          {section === "programs" && Boolean(list.data?.items.length) ? (
             <>
               <input
                 aria-label="بحث البرامج"
@@ -597,14 +587,12 @@ function SectionPanel<K extends UniversitySection>({
       ) : list.isError ? (
         <ErrorState
           action={
-            <button className={primaryButtonClass} onClick={() => void list.refetch()}>
+            <button type="button" className={primaryButtonClass} onClick={() => void list.refetch()}>
               إعادة المحاولة
             </button>
           }
         />
-      ) : list.data.items.length === 0 ? (
-        <EmptyState />
-      ) : (
+      ) : list.data.items.length ? (
         <div className={section === "gallery" ? "grid gap-4 sm:grid-cols-2" : "grid gap-3.5"}>
           {list.data.items.map((item) => (
             <article className={panelClass} key={item.id}>
@@ -697,6 +685,7 @@ function SectionPanel<K extends UniversitySection>({
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-3">
                 <div className="flex flex-wrap gap-2">
                   <button
+                    type="button"
                     className={buttonClass}
                     disabled={Boolean(editor) || ordering}
                     onClick={() => {
@@ -709,6 +698,7 @@ function SectionPanel<K extends UniversitySection>({
                   </button>
                   {section === "gallery" ? (
                     <button
+                      type="button"
                       className={`${buttonClass} border-red-200 text-red-700 hover:bg-red-50`}
                       disabled={action.isPending || Boolean(editor) || ordering}
                       onClick={async () => {
@@ -746,7 +736,7 @@ function SectionPanel<K extends UniversitySection>({
             </article>
           ))}
         </div>
-      )}
+      ) : null}
 
       {error ? (
         <p role="alert" className="text-xs font-medium text-red-700">
@@ -767,6 +757,21 @@ function SectionPanel<K extends UniversitySection>({
             </div>
           ))}
         </div>
+      ) : null}
+
+      {!editor ? (
+        <button
+          type="button"
+          className={primaryButtonClass}
+          disabled={ordering}
+          onClick={() => {
+            setNotice("");
+            setEditor("new");
+          }}
+        >
+          <PlusIcon className="size-4" />
+          <span>{addLabels[section]}</span>
+        </button>
       ) : null}
     </section>
   );

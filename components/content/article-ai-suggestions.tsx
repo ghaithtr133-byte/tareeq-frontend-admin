@@ -89,7 +89,6 @@ export function ArticleContentSuggestionPreview({
           <h4 className="font-bold text-[var(--navy)]">معاينة تحسين المحتوى</h4>
           <p className="mt-1 text-xs leading-5 text-[var(--muted)]">لن تُحفظ هذه الاقتراحات إلا بعد اعتمادها ثم الضغط على «حفظ التغييرات».</p>
         </div>
-        {pending.length ? <button type="button" onClick={onAcceptAll} className="min-h-10 rounded-xl bg-[var(--navy)] px-4 text-xs font-bold text-white hover:bg-[var(--navy-light)]">اعتماد جميع الاقتراحات</button> : null}
       </div>
       {fields.map(({ field, label, original: originalValue, suggested }) => (
         <div key={field} className="space-y-3 rounded-xl border border-[var(--line)] bg-[var(--surface-subtle)] p-3 sm:p-4">
@@ -101,6 +100,7 @@ export function ArticleContentSuggestionPreview({
           <FieldActions decision={decisions[field]} onAccept={() => onAccept(field)} onReject={() => onReject(field)} />
         </div>
       ))}
+      {pending.length ? <div className="flex justify-end"><button type="button" onClick={onAcceptAll} className="min-h-10 rounded-xl bg-[var(--navy)] px-4 text-xs font-bold text-white hover:bg-[var(--navy-light)]">اعتماد كل الاقتراحات</button></div> : null}
     </section>
   );
 }

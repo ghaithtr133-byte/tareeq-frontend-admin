@@ -52,6 +52,7 @@ import { useContentDetail, useContentSelector } from "@/hook/queries/use-content
 import { contentDefinitions, type ContentFieldDefinition } from "@/lib/content-config";
 import {
   applyUniversitySeoDefaults,
+  imagePublicationError,
   initialContentValues,
   toContentPatch,
   toContentPayload,
@@ -164,7 +165,7 @@ const RESOURCE_SECTIONS: Record<AdminContentResource, FormSectionGroup[]> = {
       id: "identity",
       title: "المعلومات الأساسية",
       // description: "الاسم الرسمي ونوع الجامعة وموقعها الجغرافي.",
-      fieldNames: ["nameAr", "officialName", "universityType", "countryId", "cityId", "cityAr", "summaryAr"],
+      fieldNames: ["nameAr", "officialName", "universityType", "countryId", "cityId", "cityAr", "summaryAr", "officialWebsite"],
     },
     {
       id: "media",
@@ -175,9 +176,9 @@ const RESOURCE_SECTIONS: Record<AdminContentResource, FormSectionGroup[]> = {
     },
     {
       id: "overview",
-      title: "نظرة عامة عن الجامعة",
+      title: "محتوى صفحة الجامعة",
       // description: "المحتوى التعريفي والموقع الرسمي المعتمد.",
-      fieldNames: ["overviewAr", "officialWebsite"],
+      fieldNames: ["overviewAr"],
     },
     {
       id: "publishing",
@@ -378,8 +379,10 @@ export function ContentFormPage({
 
   const { register, handleSubmit, reset, setError, setValue, clearErrors, formState } = form;
   const imageField = resource === "articles" ? "coverImageUrl" : "imageUrl";
+  const imageAltField = resource === "articles" ? "coverImageAltAr" : "imageAltAr";
 
   const watchedImage = useWatch({ control: form.control, name: imageField });
+  const watchedImageAlt = useWatch({ control: form.control, name: imageAltField });
   const watchedOverviewImage = useWatch({
     control: form.control,
     name: "overviewImageUrl",
@@ -506,6 +509,16 @@ export function ContentFormPage({
   }, [detail.data, reset, resource]);
 
   useEffect(() => {
+    if (
+      pendingImages[imageField] ||
+      String(watchedImage ?? "").trim() ||
+      String(watchedImageAlt ?? "").trim()
+    ) {
+      clearErrors("imagePublication");
+    }
+  }, [clearErrors, imageField, pendingImages, watchedImage, watchedImageAlt]);
+
+  useEffect(() => {
     function warn(event: BeforeUnloadEvent) {
       if (formState.isDirty) event.preventDefault();
     }
@@ -545,13 +558,24 @@ export function ContentFormPage({
         applyUniversitySeoDefaults(values, detail.data as University | undefined),
       );
     }
-    const validation = validateContentValues(resource, values);
+    const validation = validateContentValues(resource, values, {
+      publicationBaselineStatus: (detail.data as ContentRecord | undefined)?.status,
+      pendingImageFields: new Set(
+        Object.entries(pendingImages)
+          .filter(([, file]) => Boolean(file))
+          .map(([field]) => field),
+      ),
+    });
     if (Object.keys(validation).length) {
       for (const [name, message] of Object.entries(validation)) {
         setError(name, { type: "validate", message });
       }
       focusFirstInvalidField(
-        Object.keys(validation).map((field) => `${resource}-${contentErrorFieldName(field)}`),
+        Object.keys(validation).map((field) =>
+          field === "imagePublication"
+            ? `${resource}-${imageField}-upload`
+            : `${resource}-${contentErrorFieldName(field)}`,
+        ),
       );
       return;
     }
@@ -695,19 +719,25 @@ export function ContentFormPage({
         focusFirstInvalidField([error.sectionId]);
         return;
       }
+      const publicationRequirementsNotMet = getApiErrorCode(error) === "PUBLICATION_REQUIREMENTS_NOT_MET";
       const fieldErrors = getArabicApiFieldErrors(error, {
-        imageUrl: "يرجى إدخال رابط صالح للصورة.",
+        imageUrl: "رابط الصورة المحفوظ غير صالح.",
         imageAltAr: "يرجى إدخال النص البديل للصورة.",
-        logoUrl: "يرجى إدخال رابط صالح للشعار.",
+        logoUrl: "رابط الشعار المحفوظ غير صالح.",
         logoAltAr: "يرجى إدخال النص البديل للشعار.",
-        coverImageUrl: "يرجى إدخال رابط صالح لصورة الغلاف.",
+        coverImageUrl: "رابط صورة الغلاف المحفوظ غير صالح.",
         coverImageAltAr: "يرجى إدخال النص البديل لصورة الغلاف.",
       });
       const displayFieldErrors: Record<string, string[]> = {};
       for (const [name, messages] of Object.entries(fieldErrors)) {
+        if (publicationRequirementsNotMet && (name === imageField || name === imageAltField)) continue;
         const field = contentErrorFieldName(name);
         if (!displayFieldErrors[field]) displayFieldErrors[field] = messages;
         setError(field, { type: "server", message: messages[0] });
+      }
+      if (publicationRequirementsNotMet) {
+        displayFieldErrors.imagePublication = [imagePublicationError];
+        setError("imagePublication", { type: "server", message: imagePublicationError });
       }
       const normalized = normalizeApiError(error);
       if (normalized.kind !== "cancelled") {
@@ -720,7 +750,9 @@ export function ContentFormPage({
         }
         setSubmitError(contentSaveErrorMessage(error, displayFieldErrors));
         focusFirstInvalidField(
-          Object.keys(displayFieldErrors).map((field) => `${resource}-${field}`),
+          Object.keys(displayFieldErrors).map((field) =>
+            field === "imagePublication" ? `${resource}-${imageField}-upload` : `${resource}-${field}`,
+          ),
         );
       }
     } finally {
@@ -824,10 +856,16 @@ export function ContentFormPage({
     const direction = fieldDirection(field);
     const directionalClass = direction === "ltr" ? "text-left" : "text-right";
     const spanClass = isFullWidthField(field) ? "md:col-span-2" : "";
+    const publishingControlClass =
+      field.name === "status"
+        ? "w-full sm:w-64"
+        : field.name === "featured"
+          ? "w-full sm:w-auto"
+          : "";
 
     if (field.kind === "city") {
       return (
-        <div key={field.name} className={spanClass}>
+        <div key={field.name} className={`${spanClass} ${publishingControlClass}`}>
           <DirectorySelector
             key={relationshipValue(selectedCountryId) ?? "no-country"}
             kind="cities"
@@ -854,7 +892,7 @@ export function ContentFormPage({
 
     if (field.kind === "checkbox") {
       return (
-        <div key={field.name} className={spanClass}>
+        <div key={field.name} className={`${spanClass} ${publishingControlClass}`}>
           <SwitchToggle
             id={fieldId}
             label={field.label}
@@ -969,7 +1007,7 @@ export function ContentFormPage({
     };
 
     return (
-      <div key={field.name} className={spanClass}>
+      <div key={field.name} className={`${spanClass} ${publishingControlClass}`}>
         <label htmlFor={fieldId} className="block text-xs font-semibold text-[var(--navy)]">
           {field.label}
           {field.required ? <span className="text-red-700"> *</span> : null}
@@ -1079,9 +1117,14 @@ export function ContentFormPage({
                   ? [...section.fieldNames, "slug"]
                   : section.fieldNames;
               return fieldNames.length > 0 ? (
-              <div className="grid gap-4 md:grid-cols-2">
-                {fieldNames.map((name) => renderField(name))}
-              </div>
+                <>
+                  {resource === "universities" && section.id === "overview" ? (
+                    <h4 className="text-sm font-bold text-[var(--navy)]">نظرة عامة عن الجامعة</h4>
+                  ) : null}
+                  <div className={section.id === "publishing" ? "flex flex-wrap items-end gap-4" : "grid gap-4 md:grid-cols-2"}>
+                    {fieldNames.map((name) => renderField(name))}
+                  </div>
+                </>
               ) : null;
             })()}
 
@@ -1197,11 +1240,14 @@ export function ContentFormPage({
                     key={pendingImages[imageField] ? `${imageField}-pending-${pendingImages[imageField]!.name}-${pendingImages[imageField]!.lastModified}-${pendingImages[imageField]!.size}` : `${imageField}-stored-${watchedImage ?? ""}`}
                     title={resource === "universities" ? "صورة غلاف الجامعة" : resource === "articles" ? "صورة غلاف المقال" : "الصورة الرئيسية"}
                     description="يمكن اختيار الصورة الآن؛ سترفع تلقائيًا عند حفظ النموذج."
+                    publicationHelperText="للنشر، يكفي اختيار صورة أو إدخال نص بديل."
+                    uploadControlId={`${resource}-${imageField}-upload`}
+                    sectionError={errors.imagePublication?.message}
                     urlFieldId={`${resource}-${imageField}`}
                     altFieldId={`${resource}-${imageField === "coverImageUrl" ? "coverImageAltAr" : "imageAltAr"}`}
                     urlValue={typeof watchedImage === "string" ? watchedImage : ""}
                     urlError={errors[imageField]?.message}
-                    altError={errors[imageField === "coverImageUrl" ? "coverImageAltAr" : "imageAltAr"]?.message}
+                    altError={errors[imageAltField]?.message}
                     altPlaceholder="مثال: صورة توضيحية مناسبة للمحتوى"
                     manualUrlAvailable={false}
                     disabled={isPending}
@@ -1215,7 +1261,7 @@ export function ContentFormPage({
                     uploadError={imageUploads.errorsByField[imageField]}
                     onUrlChange={(url) => setValue(imageField, url, { shouldDirty: true, shouldValidate: true })}
                     urlInputProps={register(imageField)}
-                    altInputProps={register(imageField === "coverImageUrl" ? "coverImageAltAr" : "imageAltAr")}
+                    altInputProps={register(imageAltField)}
                   />
                 ) : null}
 
@@ -1230,6 +1276,7 @@ export function ContentFormPage({
                     urlError={errors.overviewImageUrl?.message}
                     altError={errors.overviewImageAltAr?.message}
                     altPlaceholder="مثال: طلبة في الحرم الجامعي"
+                    canClear
                     disabled={isPending}
                     selectedFile={pendingImages.overviewImageUrl}
                     onFileChange={(file) => {
@@ -1246,11 +1293,11 @@ export function ContentFormPage({
                 ) : null}
               </div>
             ) : null}
+
+            {resource === "universities" && section.id === "overview" ? universityRelatedSections : null}
           </section>
         ))}
       </form>
-
-      {resource === "universities" ? universityRelatedSections : null}
 
       {/* Desktop Actions */}
       <div className="hidden border-t border-[var(--line)] pt-5 sm:block">

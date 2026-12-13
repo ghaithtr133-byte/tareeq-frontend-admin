@@ -122,6 +122,7 @@ export function CountryFormPage({ id }: { id?: string }) {
   const watchedNameEn = useWatch({ control: form.control, name: "nameEn" });
   const watchedSlug = useWatch({ control: form.control, name: "slug" });
   const watchedImageUrl = useWatch({ control: form.control, name: "imageUrl" });
+  const watchedImageAlt = useWatch({ control: form.control, name: "imageAltAr" });
   const watchedOverviewUrl = useWatch({ control: form.control, name: "overviewImageUrl" });
   const watchedFeatured = useWatch({ control: form.control, name: "featured" });
   const watchedStatus = useWatch({ control: form.control, name: "status" });
@@ -135,6 +136,12 @@ export function CountryFormPage({ id }: { id?: string }) {
       reset(initialContentValues("countries", countryRecord));
     }
   }, [countryRecord, reset]);
+
+  useEffect(() => {
+    if (pendingImages.imageUrl || String(watchedImageUrl ?? "").trim() || String(watchedImageAlt ?? "").trim()) {
+      clearErrors("countryCover");
+    }
+  }, [clearErrors, pendingImages.imageUrl, watchedImageAlt, watchedImageUrl]);
 
   useEffect(() => {
     const nameAr = typeof watchedNameAr === "string" ? watchedNameAr : "";
@@ -243,6 +250,7 @@ export function CountryFormPage({ id }: { id?: string }) {
     setSubmitError(undefined);
     Object.assign(values, applyCountrySeoDefaults(values, countryRecord));
     const validation = validateContentValues("countries", values, {
+      publicationBaselineStatus: countryRecord?.status,
       pendingImageFields: new Set(
         Object.entries(pendingImages)
           .filter(([, file]) => Boolean(file))
@@ -293,9 +301,9 @@ export function CountryFormPage({ id }: { id?: string }) {
       const publicationRequirementsNotMet =
         getApiErrorCode(error) === "PUBLICATION_REQUIREMENTS_NOT_MET";
       const fieldErrors = getArabicApiFieldErrors(error, {
-        imageUrl: "يرجى إدخال رابط صالح للصورة.",
+        imageUrl: "رابط صورة الغلاف المحفوظ غير صالح.",
         imageAltAr: "يرجى إدخال النص البديل للصورة.",
-        overviewImageUrl: "يرجى إدخال رابط صالح لصورة النظرة العامة.",
+        overviewImageUrl: "رابط صورة النظرة العامة المحفوظ غير صالح.",
         overviewImageAltAr: "يرجى إدخال النص البديل لصورة النظرة العامة.",
       });
       const flatFieldErrors: Record<string, string> = {};
@@ -760,12 +768,8 @@ export function CountryFormPage({ id }: { id?: string }) {
               key={pendingImages.imageUrl ? `imageUrl-pending-${pendingImages.imageUrl.name}-${pendingImages.imageUrl.lastModified}-${pendingImages.imageUrl.size}` : `imageUrl-stored-${watchedImageUrl ?? ""}`}
               manualUrlAvailable={false}
               title="صورة غلاف الدولة"
-              description={
-                currentStatus === "PUBLISHED"
-                  ? "أضف صورة غلاف أو نصًا بديلاً واحدًا على الأقل قبل النشر."
-                  : "اختيارية في المسودة."
-              }
-              sectionRequired={currentStatus === "PUBLISHED"}
+              description=""
+              publicationHelperText="للنشر، يكفي اختيار صورة أو إدخال نص بديل."
               uploadControlId="countries-cover-upload"
               sectionError={errors.countryCover?.message}
               // description="الصورة الرئيسية لبطاقة الدولة وأعلى صفحة الوجهة (نسبة أفقية واضحة)."
@@ -838,8 +842,8 @@ export function CountryFormPage({ id }: { id?: string }) {
             // description="التحكم في حالة النشر والتمييز على الموقع العام."
           />
 
-          <div className="grid gap-4 md:grid-cols-2 md:items-start">
-            <div>
+          <div className="flex flex-wrap items-end gap-4">
+            <div className="w-full sm:w-64">
               <label
                 htmlFor="countries-status"
                 className="block text-[14px] sm:text-[15px] font-semibold text-[var(--navy)]"
@@ -871,10 +875,10 @@ export function CountryFormPage({ id }: { id?: string }) {
               </p> */}
             </div>
 
-            <div className="md:pt-7">
+            <div className="w-full sm:w-auto">
               <SwitchToggle
                 id="countries-featured"
-                label="إظهار كدولة مميزة"
+                label="محتوى مميز"
                 // description="تبرز هذه الدولة في الصفحة الرئيسية وقائمة الوجهات المقترحة."
                 checked={Boolean(watchedFeatured)}
                 showStarIcon

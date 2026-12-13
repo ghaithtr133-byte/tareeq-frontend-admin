@@ -74,6 +74,10 @@ test("TA-114: accepted content stays selective and unchanged edits omit existing
   const accepted = applyAcceptedContentSuggestion(values, contentSuggestion, ["bodyAr"]);
   assert.equal(accepted.titleAr, article.titleAr);
   assert.deepEqual(accepted.bodyAr, contentSuggestion.bodyAr);
+  const acceptedAll = applyAcceptedContentSuggestion(values, contentSuggestion, ["titleAr", "summaryAr", "bodyAr"]);
+  assert.equal(acceptedAll.titleAr, contentSuggestion.titleAr);
+  assert.equal(acceptedAll.summaryAr, contentSuggestion.summaryAr);
+  assert.deepEqual(acceptedAll.bodyAr, contentSuggestion.bodyAr);
   assert.deepEqual(toContentPatch("articles", { ...values, featured: true }, article, { statusChanged: false }), { featured: true });
   assert.deepEqual(toContentPatch("articles", { ...values, seoTitleAr: seoSuggestion.seoTitleAr, seoDescriptionAr: seoSuggestion.seoDescriptionAr }, article, { statusChanged: false }), {
     seoTitleAr: seoSuggestion.seoTitleAr,

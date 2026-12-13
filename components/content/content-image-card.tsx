@@ -6,11 +6,12 @@ import type { UseFormRegisterReturn } from "react-hook-form";
 
 import { validateImageFile } from "@/lib/api-client/images";
 import { createLocalImagePreview, releaseLocalImagePreview } from "@/lib/local-image-preview";
-import { CloseIcon, ImageIcon, SpinnerIcon, UploadIcon, ZoomInIcon } from "@/components/ui/admin-icons";
+import { CloseIcon, ImageIcon, SpinnerIcon, TrashIcon, UploadIcon, ZoomInIcon } from "@/components/ui/admin-icons";
 
 export interface ContentImageCardProps {
   title: string;
   description: string;
+  publicationHelperText?: string;
   sectionRequired?: boolean;
   uploadControlId?: string;
   sectionError?: string;
@@ -42,6 +43,7 @@ function validUrl(value: string) {
 export function ContentImageCard({
   title,
   description,
+  publicationHelperText,
   sectionRequired = false,
   uploadControlId,
   sectionError,
@@ -51,12 +53,14 @@ export function ContentImageCard({
   urlError,
   altError,
   altPlaceholder,
+  canClear = false,
   disabled = false,
   selectedFile,
   onFileChange,
   uploadProgress = 0,
   uploadError,
   uploading = false,
+  onUrlChange,
   urlInputProps,
   altInputProps,
 }: ContentImageCardProps) {
@@ -106,18 +110,30 @@ export function ContentImageCard({
     if (!pickerDisabled) inputRef.current?.click();
   }
 
+  function clearSavedImage() {
+    if (!pickerDisabled && canClear) onUrlChange("");
+  }
+
   return (
     <div className={`space-y-3 rounded-xl border bg-[var(--surface-subtle)]/60 p-4 ${sectionError ? "border-red-500" : "border-[var(--line)]"}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <h4 className="text-[15px] font-bold text-[var(--navy)]">{title}{sectionRequired ? <span className="text-red-700"> *</span> : null}</h4>
+          {publicationHelperText ? <p className="mt-1 text-[13px] leading-5 text-[var(--muted)]">{publicationHelperText}</p> : null}
           {description ? <p className="sr-only">{description}</p> : null}
         </div>
         {savedUrl && !hasPendingImage ? (
-          <button type="button" disabled={pickerDisabled} onClick={openPicker} className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-[var(--line)] bg-white px-2.5 text-[13px] font-semibold text-[var(--navy)] hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50">
-            <UploadIcon className="size-3.5" />
-            <span>استبدال</span>
-          </button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button type="button" disabled={pickerDisabled} onClick={openPicker} className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--line)] bg-white px-2.5 text-[13px] font-semibold text-[var(--navy)] hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50">
+              <UploadIcon className="size-3.5" />
+              <span>استبدال</span>
+            </button>
+            {canClear ? (
+              <button type="button" disabled={pickerDisabled} onClick={clearSavedImage} aria-label={`إزالة ${title}`} title={`إزالة ${title}`} className="grid size-8 place-items-center rounded-lg border border-red-200 bg-white text-red-700 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50">
+                <TrashIcon className="size-4" />
+              </button>
+            ) : null}
+          </div>
         ) : null}
       </div>
 

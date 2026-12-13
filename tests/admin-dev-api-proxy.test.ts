@@ -36,6 +36,8 @@ test("development proxy only permits documented auth, health, and Admin content 
   assert.deepEqual(getAllowedDevApiEndpoint(["admin", "countries", recordId]), { path: `/admin/countries/${recordId}`, methods: ["GET", "PATCH", "DELETE", "OPTIONS"] });
   assert.deepEqual(getAllowedDevApiEndpoint(["admin", "scholarship-options"]), { path: "/admin/scholarship-options", methods: ["GET", "POST", "OPTIONS"] });
   assert.deepEqual(getAllowedDevApiEndpoint(["admin", "scholarship-options", recordId]), { path: `/admin/scholarship-options/${recordId}`, methods: ["PATCH", "OPTIONS"] });
+  assert.deepEqual(getAllowedDevApiEndpoint(["admin", "study-languages"]), { path: "/admin/study-languages", methods: ["GET", "POST", "OPTIONS"] });
+  assert.deepEqual(getAllowedDevApiEndpoint(["admin", "study-languages", recordId]), { path: `/admin/study-languages/${recordId}`, methods: ["PATCH", "OPTIONS"] });
   assert.deepEqual(getAllowedDevApiEndpoint(["admin", "applications"]), { path: "/admin/applications", methods: ["GET", "OPTIONS"] });
   assert.deepEqual(getAllowedDevApiEndpoint(["admin", "applications", recordId]), { path: `/admin/applications/${recordId}`, methods: ["GET", "DELETE", "OPTIONS"] });
   assert.deepEqual(getAllowedDevApiEndpoint(["admin", "applications", recordId, "status"]), { path: `/admin/applications/${recordId}/status`, methods: ["PATCH", "OPTIONS"] });

@@ -3,7 +3,7 @@ import { galleryInputSchema, galleryPatchSchema, isoFormDate, localDateValue, pr
 
 export type ManagementValues = Record<string, string>;
 export function sectionValues(section: UniversitySection, record?: SectionRecords[UniversitySection]): ManagementValues {
-  const values: ManagementValues = { status: "DRAFT", scope: "UNIVERSITY", studyLevel: "BACHELORS", durationUnit: "", billingPeriod: "YEAR", currency: "USD", languages: "ENGLISH" };
+  const values: ManagementValues = { status: "DRAFT", scope: "UNIVERSITY", studyLevel: "BACHELORS", durationUnit: "", billingPeriod: "YEAR", currency: "USD", languages: "" };
   if (record) for (const [name, value] of Object.entries(record)) {
     if (typeof value === "string" || typeof value === "number") values[name] = String(value);
     else if (name === "languages" && Array.isArray(value)) values[name] = value.join(",");

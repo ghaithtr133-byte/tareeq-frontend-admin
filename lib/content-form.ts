@@ -17,6 +17,8 @@ export type ContentPatchOptions = {
 export type ContentValidationOptions = {
   /** Existing published legacy Scholarships can be edited without a summary until a later transition. */
   scholarshipBaselineStatus?: PublicationStatus;
+  /** Image publication requirements apply only when entering PUBLISHED. */
+  publicationBaselineStatus?: PublicationStatus;
   /** Locally selected files count as an image for validation before Save uploads them. */
   pendingImageFields?: ReadonlySet<string>;
 };
@@ -66,20 +68,47 @@ function isBlank(value: unknown): boolean {
   return typeof value !== "string" || value.trim() === "";
 }
 
-export const countryCoverPublicationError = "يرجى إضافة صورة غلاف الدولة أو إدخال النص البديل قبل النشر.";
+function invalidStoredImageUrlMessage(fieldName: string): string | undefined {
+  const labels: Record<string, string> = {
+    imageUrl: "رابط الصورة المحفوظ غير صالح.",
+    overviewImageUrl: "رابط صورة النظرة العامة المحفوظ غير صالح.",
+    logoUrl: "رابط الشعار المحفوظ غير صالح.",
+    coverImageUrl: "رابط صورة الغلاف المحفوظ غير صالح.",
+  };
+  return labels[fieldName];
+}
 
-function validateCountryPublicationCover(
+export const imagePublicationError = "يرجى اختيار صورة أو إدخال النص البديل قبل النشر.";
+/** Kept for the country form's existing field-error and focus mapping. */
+export const countryCoverPublicationError = imagePublicationError;
+
+const primaryImagePublicationRules: Partial<
+  Record<AdminContentResource, { imageField: string; altField: string; errorField: string }>
+> = {
+  countries: { imageField: "imageUrl", altField: "imageAltAr", errorField: "countryCover" },
+  universities: { imageField: "imageUrl", altField: "imageAltAr", errorField: "imagePublication" },
+  scholarships: { imageField: "imageUrl", altField: "imageAltAr", errorField: "imagePublication" },
+  services: { imageField: "imageUrl", altField: "imageAltAr", errorField: "imagePublication" },
+  articles: { imageField: "coverImageUrl", altField: "coverImageAltAr", errorField: "imagePublication" },
+};
+
+function validatePrimaryImagePublication(
+  resource: AdminContentResource,
   values: ContentFormValues,
   errors: Record<string, string>,
   pendingImageFields?: ReadonlySet<string>,
+  baselineStatus?: PublicationStatus,
 ) {
+  const rule = primaryImagePublicationRules[resource];
+  if (!rule) return;
   if (
     values.status === "PUBLISHED" &&
-    isBlank(values.imageUrl) &&
-    !pendingImageFields?.has("imageUrl") &&
-    isBlank(values.imageAltAr)
+    baselineStatus !== "PUBLISHED" &&
+    isBlank(values[rule.imageField]) &&
+    !pendingImageFields?.has(rule.imageField) &&
+    isBlank(values[rule.altField])
   ) {
-    errors.countryCover = countryCoverPublicationError;
+    errors[rule.errorField] = countryCoverPublicationError;
   }
 }
 
@@ -335,7 +364,9 @@ export function validateContentValues(resource: AdminContentResource, values: Co
     const text = String(value).trim();
     if (field.maxLength && text.length > field.maxLength) errors[field.name] = `الحد الأقصى ${field.maxLength} حرفًا.`;
     if (field.name === "slug" && !slugSchema.safeParse(text).success) errors[field.name] = "أدخل معرّفًا من 2 إلى 120 حرفًا بأحرف إنجليزية صغيرة وأرقام وشرطات فقط.";
-    if (field.kind === "url" && !urlSchema.safeParse(text).success) errors[field.name] = "أدخل رابطًا صالحًا.";
+    if (field.kind === "url" && !urlSchema.safeParse(text).success) {
+      errors[field.name] = invalidStoredImageUrlMessage(field.name) ?? "أدخل رابطًا صالحًا.";
+    }
   }
   if (resource === "articles") {
     const associations = articleScholarshipIdsSchema.safeParse(values.scholarshipIds ?? []);
@@ -361,9 +392,7 @@ export function validateContentValues(resource: AdminContentResource, values: Co
   if (resource === "scholarships" && scholarshipSummaryRequired(values, options.scholarshipBaselineStatus) && isBlank(values.summaryAr)) {
     errors.summaryAr = "الوصف المختصر للمنحة مطلوب عند النشر.";
   }
-  if (resource === "countries") {
-    validateCountryPublicationCover(values, errors, options.pendingImageFields);
-  }
+  validatePrimaryImagePublication(resource, values, errors, options.pendingImageFields, options.publicationBaselineStatus);
   return errors;
 }
 

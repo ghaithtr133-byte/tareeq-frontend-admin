@@ -15,7 +15,6 @@ import { SearchableSelect } from "@/components/ui/searchable-select";
 import { SwitchToggle } from "@/components/ui/switch-toggle";
 import {
   CheckIcon,
-  ChevronDownIcon,
   InboxIcon,
   PencilIcon,
   PlusIcon,
@@ -30,7 +29,6 @@ import { useUpdateContent } from "@/hook/mutations/use-content-mutations";
 import { useAdminAccess } from "@/providers/admin-access-provider";
 import type { ListSearchParams } from "@/lib/content-filters";
 import {
-  activeArticlesAdditionalFilters,
   ARTICLES_MOBILE_PAGE_LIMIT,
   ARTICLE_STATUS_FILTER_OPTIONS,
   ARTICLE_STATUS_LABELS,
@@ -124,19 +122,11 @@ export function ArticlesListPage({ searchParams }: { searchParams: ListSearchPar
   const desktop = useDesktopLayout();
   const filters = useMemo(() => parseArticlesListFilters(searchParams), [searchParams]);
   const filtersActive = useMemo(() => hasActiveArticlesFilters(filters), [filters]);
-  const additionalCount = useMemo(() => activeArticlesAdditionalFilters(filters), [filters]);
-  const [additionalOpen, setAdditionalOpen] = useState(() => additionalCount > 0);
-  const [previousAdditionalCount, setPreviousAdditionalCount] = useState(additionalCount);
   const [articleToDelete, setArticleToDelete] = useState<Article>();
   const [notice, setNotice] = useState("");
   const [rowError, setRowError] = useState("");
   const [updatingFeaturedId, setUpdatingFeaturedId] = useState<string>();
   const sentinelRef = useRef<HTMLDivElement>(null);
-
-  if (additionalCount !== previousAdditionalCount) {
-    setPreviousAdditionalCount(additionalCount);
-    if (additionalCount) setAdditionalOpen(true);
-  }
 
   const applyPatch = useCallback((patch: Partial<Record<keyof ArticleListParams, string | number | undefined>>, resetPage = true) => {
     const params = buildArticlesFilterUrlParams(filters, patch, { resetPage });
@@ -223,18 +213,11 @@ export function ArticlesListPage({ searchParams }: { searchParams: ListSearchPar
 
       <div className="flex flex-wrap items-end gap-3">
         <DebouncedSearchBar className="w-full sm:w-80 sm:max-w-xs sm:shrink-0" value={filters.search ?? ""} onDebouncedChange={handleSearch} delayMs={1000} placeholder="ابحث عن مقال..." ariaLabel="بحث في المقالات" isFetching={desktop ? desktopList.isFetching : mobileList.isFetching} />
+        <SearchableSelect className="w-full sm:w-48" id="articles-country-filter" label="الدولة المرتبطة" value={filters.country ?? ""} onChange={(country) => applyPatch({ country: country || undefined })} options={countryOptions} placeholder="الكل" clearLabel="الكل" searchPlaceholder="ابحث في جميع الدول..." searchValue={countrySelector.search} onSearchChange={countrySelector.setSearch} onOpenChange={countrySelector.setOpen} isLoading={countrySelector.isFetching || countrySelector.isSearchPending} isError={countrySelector.isError} onRetry={() => void countrySelector.refetch()} hasMore={!countrySelector.isSearchPending && Boolean(countrySelector.hasNextPage)} isLoadingMore={countrySelector.isFetchingNextPage} onLoadMore={() => void countrySelector.fetchNextPage()} endMessage="تم عرض جميع الدول المطابقة." />
         <SearchableSelect className="w-full sm:w-48" id="articles-status-filter" label="حالة النشر" value={filters.status ?? ""} onChange={(status) => applyPatch({ status: status || undefined })} options={ARTICLE_STATUS_FILTER_OPTIONS} placeholder="جميع الحالات" clearLabel="جميع الحالات" searchPlaceholder="ابحث في حالات النشر..." />
         <div className="shrink-0"><SwitchToggle id="articles-featured-filter" label="عرض المميزة فقط" checked={filters.featured === "true"} showStarIcon onChange={(checked) => applyPatch({ featured: checked ? "true" : undefined })} /></div>
-        <button type="button" aria-expanded={additionalOpen} onClick={() => setAdditionalOpen((open) => !open)} className={`inline-flex h-10 items-center gap-2 rounded-lg border px-3 text-xs font-semibold ${additionalOpen || additionalCount ? "border-[var(--gold)] bg-[var(--gold-soft)]/60 text-[var(--navy)]" : "border-[var(--line)] bg-white text-[var(--navy)] hover:bg-slate-50"}`}>
-          فلاتر إضافية{additionalCount ? <span className="rounded bg-[var(--navy)] px-1.5 py-0.5 text-[11px] text-white">{additionalCount}</span> : null}<ChevronDownIcon className={`size-3.5 transition-transform ${additionalOpen ? "rotate-180" : ""}`} />
-        </button>
         {filtersActive ? <button type="button" onClick={reset} className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 text-xs font-semibold text-[var(--navy)] hover:bg-slate-50"><RotateCcwIcon className="size-3.5" />إعادة ضبط</button> : null}
       </div>
-
-      {additionalOpen ? <div className="flex flex-wrap items-end gap-3 border-t border-[var(--line)] pt-3">
-        <SearchableSelect className="w-full sm:w-48" id="articles-country-filter" label="الدولة المرتبطة" value={filters.country ?? ""} onChange={(country) => applyPatch({ country: country || undefined })} options={countryOptions} placeholder="الكل" clearLabel="الكل" searchPlaceholder="ابحث في جميع الدول..." searchValue={countrySelector.search} onSearchChange={countrySelector.setSearch} onOpenChange={countrySelector.setOpen} isLoading={countrySelector.isFetching || countrySelector.isSearchPending} isError={countrySelector.isError} onRetry={() => void countrySelector.refetch()} hasMore={!countrySelector.isSearchPending && Boolean(countrySelector.hasNextPage)} isLoadingMore={countrySelector.isFetchingNextPage} onLoadMore={() => void countrySelector.fetchNextPage()} endMessage="تم عرض جميع الدول المطابقة." />
-        <p className="max-w-xl self-end text-[11px] leading-5 text-[var(--muted)]">لا يدعم عقد قائمة المقالات الحالي التصفية حسب الجامعة أو المنحة المرتبطة؛ لم تُضف تصفية محلية بديلة.</p>
-      </div> : null}
 
       {notice ? <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">{notice}</p> : null}
 

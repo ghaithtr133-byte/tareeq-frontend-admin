@@ -193,7 +193,9 @@ export function getAllowedDevApiEndpoint(segments: readonly string[]): AllowedDe
     return undefined;
   }
   if (resource === "study-languages") {
-    return segments.length === 2 ? { path: "/admin/study-languages", methods: ["GET", "OPTIONS"] } : undefined;
+    if (segments.length === 2) return { path: "/admin/study-languages", methods: ["GET", "POST", "OPTIONS"] };
+    if (segments.length === 3 && UUID_PATTERN.test(segments[2])) return { path: `/admin/study-languages/${segments[2]}`, methods: ["PATCH", "OPTIONS"] };
+    return undefined;
   }
   if (resource === "uploads") return segments.length === 3 && segments[2] === "images" ? { path: "/admin/uploads/images", methods: ["POST", "OPTIONS"] } : undefined;
   if (["study-guide", "service-detail-items", "scholarship-detail-items"].includes(resource ?? "")) {
