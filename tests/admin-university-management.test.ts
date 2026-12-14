@@ -11,7 +11,7 @@ import { normalizeApiError, getApiFieldErrors } from "@/lib/api-client/error";
 import { queryKeys } from "@/lib/api-client/query-keys";
 import { invalidateUniversitySection } from "@/hook/mutations/use-university-management";
 import { galleryOrderSchema, programCreateSchema, requirementCreateSchema, requirementPatchSchema, tuitionInputSchema } from "@/lib/university-schemas";
-import { sectionPayload, sectionValues } from "@/lib/university-form";
+import { hasTuitionInput, isUntouchedSectionDraft, sectionPayload, sectionValues } from "@/lib/university-form";
 import { applyUniversitySeoDefaults, initialContentValues, toContentPatch, toContentPayload, validateContentValues } from "@/lib/content-form";
 import { getAllowedDevApiEndpoint, validateTrustedDevelopmentRequest } from "@/lib/admin-dev-api-proxy";
 import { countryId, dates, image, major, majorId, program, recordId, requirement, university, universityId, city } from "./fixtures/university-management";
@@ -52,9 +52,10 @@ test("pagination defaults, caps and supported filters only", () => {
   for (const [kind, params] of [["cities", { limit: 51 }], ["gallery", { limit: 101 }], ["programs", { page: 0 }], ["cities", { countryId: "bad" }]] as const) assert.throws(() => managementParams(kind, params));
 });
 test("program duration pairing and tuition yearly upsert never flatten response history", () => {
-  const values = sectionValues("programs", program); assert.equal(values.includeTuition, ""); assert.throws(() => sectionPayload("programs", values, program));
-  const payload = sectionPayload("programs", { ...values, includeTuition: "yes", amount: "1200.50", currency: "USD", billingPeriod: "YEAR", academicYear: "2026/2027" }, program);
+  const values = sectionValues("programs", program); assert.equal(hasTuitionInput(values), false); assert.equal(isUntouchedSectionDraft("programs", sectionValues("programs")), true); assert.throws(() => sectionPayload("programs", values, program));
+  const payload = sectionPayload("programs", { ...values, amount: "1200.50", currency: "USD", billingPeriod: "YEAR", academicYear: "2026/2027" }, program);
   assert.deepEqual(payload, { tuition: { amount: "1200.50", currency: "USD", billingPeriod: "YEAR", academicYear: "2026/2027" } });
+  assert.throws(() => sectionPayload("programs", { ...values, currency: "EUR" }, program));
   assert.deepEqual(sectionPayload("programs", { ...values, durationValue: "4", durationUnit: "YEARS" }, program), { durationValue: 4, durationUnit: "YEARS" });
   for (const amount of ["-1", "01", "1.234", "10000000000"]) assert.equal(tuitionInputSchema.safeParse({ amount, currency: "USD", billingPeriod: "YEAR", academicYear: "2026/2027" }).success, false);
   assert.equal(programCreateSchema.safeParse({ ...program, durationValue: 4 }).success, false);
@@ -189,6 +190,6 @@ test("study-language catalog retains backend codes and the local proxy allows on
   }
   assert.equal(programCreateSchema.safeParse({ academicMajorId: majorId, nameAr: "برنامج", studyLevel: "BACHELORS", languages: ["KOREAN"], officialSourceUrl: "https://example.invalid", verifiedAt: dates.createdAt }).success, true);
   assert.deepEqual(managementParams("programs", { language: "KOREAN" }), { page: 1, limit: 12, language: "KOREAN" });
-  assert.deepEqual(getAllowedDevApiEndpoint(["admin", "study-languages"]), { path: "/admin/study-languages", methods: ["GET", "OPTIONS"] });
+  assert.deepEqual(getAllowedDevApiEndpoint(["admin", "study-languages"]), { path: "/admin/study-languages", methods: ["GET", "POST", "OPTIONS"] });
   assert.equal(getAllowedDevApiEndpoint(["admin", "study-languages", "anything"]), undefined);
 });

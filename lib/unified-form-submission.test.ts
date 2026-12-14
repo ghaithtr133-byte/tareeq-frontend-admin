@@ -19,11 +19,14 @@ test("content parent forms expose one save path and keep established save guards
   }
 
   const country = source("components/content/country-form-page.tsx");
-  assert.match(country, /mainImageUploadRef\.current \|\| overviewImageUploadRef\.current/);
+  assert.match(country, /imageUploads\.uploadPending/);
   assert.match(country, /statusChanged: Boolean\(formState\.dirtyFields\.status\)/);
 
   const scholarship = source("components/content/scholarship-form-page.tsx");
-  assert.match(scholarship, /buildScholarshipPatch\(values, scholarshipRecord/);
+  assert.match(
+    scholarship,
+    /buildScholarshipPatch\(valuesWithUploadedImages, scholarshipRecord/,
+  );
   assert.match(scholarship, /statusChanged: Boolean\(formState\.dirtyFields\.status\)/);
 });
 
@@ -46,4 +49,24 @@ test("unified save navigation does not enter a related-content flow", () => {
   assert.match(country, /router\.replace\("\/admin\/countries"\)/);
   assert.match(scholarship, /router\.replace\("\/admin\/scholarships"\)/);
   assert.doesNotMatch(scholarship, /parentId=\${result\.id\}/);
+});
+
+test("university child entries defer create, update, gallery removal, and ordering to the final Save", () => {
+  const workspace = source("components/universities/university-workspace.tsx");
+  const editor = source("components/universities/section-editor.tsx");
+  const form = source("components/content/content-form-page.tsx");
+  assert.doesNotMatch(editor, /إضافة إلى الحفظ النهائي|إغلاق المحرر/);
+  assert.match(editor, /onDraftSave\?\.\(draftId\.current/);
+  assert.match(workspace, /id: draft\.record\?\.id/);
+  assert.match(workspace, /operation: "detach"/);
+  assert.match(workspace, /operation: "reorder"/);
+  assert.match(form, /universityRelatedSave\.validate/);
+});
+
+test("academic-major selection preserves its selected value and language menu closes safely", () => {
+  const editor = source("components/universities/section-editor.tsx");
+  assert.match(editor, /academicMajorId: major\?\.id \?\? ""/);
+  assert.match(editor, /generatedProgramNameRef/);
+  assert.match(editor, /window\.addEventListener\("mousedown", closeOnOutsidePress\)/);
+  assert.match(editor, /event\.key === "Escape"/);
 });

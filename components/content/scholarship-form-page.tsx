@@ -148,6 +148,7 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
 
   const [submitError, setSubmitError] = useState<string>();
   const [pendingImages, setPendingImages] = useState<PendingImageFiles>({});
+  const [clearedImageFields, setClearedImageFields] = useState<Set<string>>(() => new Set());
   const [slugManuallyEdited, setSlugManuallyEdited] = useState(false);
   const [hardDeleteOpen, setHardDeleteOpen] = useState(false);
 
@@ -561,12 +562,18 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
         (field, url) => {
           setValue(field, url, { shouldDirty: true, shouldValidate: true });
           setPendingImages((current) => ({ ...current, [field]: undefined }));
+          setClearedImageFields((current) => {
+            const next = new Set(current);
+            next.delete(field);
+            return next;
+          });
         },
       );
       const payload =
         id && scholarshipRecord
           ? buildScholarshipPatch(valuesWithUploadedImages, scholarshipRecord, {
               statusChanged: Boolean(formState.dirtyFields.status),
+              clearedFields: clearedImageFields,
             })
           : toContentPayload("scholarships", valuesWithUploadedImages);
       if (id) await update.mutateAsync({ id, input: payload });
@@ -1330,21 +1337,25 @@ export function ScholarshipFormPage({ id }: { id?: string }) {
             altError={errors.imageAltAr?.message}
             altPlaceholder="مثال: طلبة هندسة في الحرم الجامعي"
             manualUrlPlaceholder="https://example.com/scholarship-cover.jpg"
-            canClear={!isEditMode || !scholarshipRecord?.imageUrl}
+            canClear={Boolean(isEditMode && scholarshipRecord?.imageUrl)}
             disabled={isPending}
             selectedFile={pendingImages.imageUrl}
             onFileChange={(file) => {
               imageUploads.clearError("imageUrl");
               setPendingImages((current) => ({ ...current, imageUrl: file }));
+              if (file) setClearedImageFields((current) => {
+                const next = new Set(current);
+                next.delete("imageUrl");
+                return next;
+              });
             }}
             uploading={imageUploads.uploadingField === "imageUrl"}
             uploadProgress={imageUploads.progressByField.imageUrl}
             uploadError={imageUploads.errorsByField.imageUrl}
-            onUrlChange={(nextUrl) => {
-              setValue("imageUrl", nextUrl, {
-                shouldDirty: true,
-                shouldValidate: true,
-              });
+            onRemoveSavedImage={() => {
+              setPendingImages((current) => ({ ...current, imageUrl: undefined }));
+              setValue("imageUrl", "", { shouldDirty: true, shouldValidate: true });
+              setClearedImageFields((current) => new Set(current).add("imageUrl"));
               clearErrors("imageUrl");
             }}
             urlInputProps={register("imageUrl")}

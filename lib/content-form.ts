@@ -13,6 +13,8 @@ export type ContentPatchOptions = {
    * default form value from changing a stored publication state.
    */
   statusChanged?: boolean;
+  /** Image fields explicitly removed through the form UI. These alone emit null. */
+  clearedFields?: ReadonlySet<string>;
 };
 export type ContentValidationOptions = {
   /** Existing published legacy Scholarships can be edited without a summary until a later transition. */
@@ -436,6 +438,9 @@ export function toContentPatch<K extends AdminContentResource>(
   const next = toContentPayload(resource, values) as Record<string, unknown>;
   const before = toContentPayload(resource, initialContentValues(resource, record)) as Record<string, unknown>;
   const patch = Object.fromEntries(Object.entries(next).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(before[key])));
+  for (const field of options?.clearedFields ?? []) {
+    if (isBlank(values[field])) patch[field] = null;
+  }
   // Existing publication state is server-owned metadata. A form default,
   // upload callback, or asynchronous reset must never demote a record; only
   // the editor's status control may opt into sending this field.

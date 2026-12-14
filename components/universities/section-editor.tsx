@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { z } from "zod";
 import type {
   SectionRecords,
@@ -119,13 +119,13 @@ function ProgramSelector({
   );
 }
 
-const statusOptionLabels: Record<string, string> = {
-  DRAFT: "مسودة",
-  PUBLISHED: "منشور",
-  ARCHIVED: "مؤرشف",
-};
-
 const selectClass = `${inputClass} appearance-none pr-3 pl-9`;
+const currencyCodes = ["USD", "EUR", "JOD", "SAR", "AED", "TRY", "GBP"] as const;
+const statusOptionLabels: Record<string, string> = { DRAFT: "مسودة", PUBLISHED: "منشور", ARCHIVED: "مؤرشف" };
+
+function currencyOptions(saved?: string) {
+  return [...new Set([...(saved ? [saved] : []), ...currencyCodes])];
+}
 
 function academicYearOptions(saved?: string) {
   const year = new Date().getFullYear();
@@ -154,6 +154,7 @@ function StudyLanguageMultiSelect({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const listboxId = useId();
+  const containerRef = useRef<HTMLDivElement>(null);
   const selectedCodes = value.split(",").filter(Boolean);
   const selected = selectedCodes.map((code) => options.find((option) => option.code === code) ?? { code, nameAr: code, isActive: false });
   const term = query.trim().toLocaleLowerCase("ar");
@@ -169,8 +170,24 @@ function StudyLanguageMultiSelect({
     onChange(current.join(","));
   }
 
+  useEffect(() => {
+    if (!open) return;
+    const closeOnOutsidePress = (event: MouseEvent) => {
+      if (!containerRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("mousedown", closeOnOutsidePress);
+    window.addEventListener("keydown", closeOnEscape);
+    return () => {
+      window.removeEventListener("mousedown", closeOnOutsidePress);
+      window.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [open]);
+
   return (
-    <div className="relative min-w-0">
+    <div ref={containerRef} className="relative min-w-0">
       <label className="mb-1.5 block text-xs font-semibold text-[var(--navy)]">لغات الدراسة <span className="text-red-700">*</span></label>
       <div role="combobox" tabIndex={disabled ? -1 : 0} aria-controls={listboxId} aria-expanded={open} aria-haspopup="listbox" aria-disabled={disabled} onClick={() => !disabled && setOpen((current) => !current)} onKeyDown={(event) => { if (!disabled && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); setOpen((current) => !current); } }} className={`flex min-h-10 w-full items-center justify-between gap-2 rounded-lg border bg-white px-3 py-2 text-right text-sm transition-colors ${disabled ? "cursor-not-allowed bg-slate-50 opacity-60" : "cursor-pointer"} ${error ? "border-red-500" : open ? "border-[var(--gold)] ring-2 ring-[var(--gold)]/20" : "border-[var(--line)] hover:border-[var(--line-strong)]"}`}>
         <span className="flex min-w-0 flex-1 flex-wrap gap-1.5">{selected.length ? selected.map((option) => <span key={option.code} className="inline-flex max-w-full items-center gap-1 rounded-md bg-[var(--gold-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--navy)]"><span className="truncate">{option.nameAr}</span><button type="button" disabled={disabled} aria-label={`إزالة ${option.nameAr}`} onClick={(event) => { event.stopPropagation(); toggle(option.code); }} className="grid size-4 shrink-0 place-items-center rounded hover:bg-white"><CloseIcon className="size-3" /></button></span>) : <span className="text-[var(--muted)]">اختر لغة واحدة أو أكثر</span>}</span>
@@ -188,12 +205,14 @@ export function SectionEditor<K extends UniversitySection>({
   record,
   close,
   onDraftSave,
+  validationMessage,
 }: {
   section: K;
   universityId?: string;
   record?: SectionRecords[K];
   close: (outcome?: "saved" | "queued") => void;
-  onDraftSave?: (values: ManagementValues, image?: File) => void;
+  onDraftSave?: (draftId: string, values: ManagementValues, image: File | undefined, record: SectionRecords[K] | undefined) => void;
+  validationMessage?: string;
 }) {
   const [values, setValues] = useState(() => sectionValues(section, record));
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -203,8 +222,22 @@ export function SectionEditor<K extends UniversitySection>({
   const [pendingImage, setPendingImage] = useState<File>();
   const [languageManagerOpen, setLanguageManagerOpen] = useState(false);
   const studyLanguageCatalog = useStudyLanguageCatalog();
-  const set = (name: string, value: string) =>
-    setValues((old) => ({ ...old, [name]: value }));
+  const draftId = useRef(crypto.randomUUID());
+  const generatedProgramNameRef = useRef<string | undefined>(undefined);
+  const queueDraft = (next: ManagementValues, image = pendingImage) =>
+    onDraftSave?.(draftId.current, next, image, record);
+  const set = (name: string, value: string) => {
+    if (name === "nameAr" && value !== generatedProgramNameRef.current) {
+      generatedProgramNameRef.current = undefined;
+    }
+    const next = { ...values, [name]: value };
+    setValues(next);
+    queueDraft(next);
+  };
+  const setGalleryImage = (image?: File) => {
+    setPendingImage(image);
+    queueDraft(values, image);
+  };
   const languageOptions = studyLanguageCatalog.data ?? [];
 
   const field = (
@@ -293,8 +326,8 @@ export function SectionEditor<K extends UniversitySection>({
   const sectionHeading =
     section === "programs"
       ? record
-        ? "تعديل البرنامج الأكاديمي والرسوم"
-        : "إضافة برنامج أكاديمي جديد"
+        ? "تعديل التخصص والرسوم"
+        : "إضافة تخصص للجامعة"
       : section === "admission-requirements"
         ? record
           ? "تعديل متطلب القبول"
@@ -313,7 +346,7 @@ export function SectionEditor<K extends UniversitySection>({
           return;
         }
         if (section !== "gallery") sectionPayload(section, values, record);
-        onDraftSave(values, pendingImage);
+        onDraftSave(draftId.current, values, pendingImage, record);
         close("queued");
         return;
       }
@@ -374,8 +407,8 @@ export function SectionEditor<K extends UniversitySection>({
   }
 
   return (
-    <div className={panelClass}>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] pb-3">
+    <div className={onDraftSave ? "space-y-5" : panelClass}>
+      {!onDraftSave ? <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] pb-3">
         <h3 className="text-base font-bold text-[var(--navy)]">{sectionHeading}</h3>
         <button
           type="button"
@@ -383,9 +416,9 @@ export function SectionEditor<K extends UniversitySection>({
           disabled={save.isPending}
           onClick={() => close()}
         >
-          إغلاق المحرر
+          إغلاق
         </button>
-      </div>
+      </div> : null}
 
       {message ? (
         <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-medium text-red-700">
@@ -393,7 +426,13 @@ export function SectionEditor<K extends UniversitySection>({
         </p>
       ) : null}
 
-      <fieldset disabled={save.isPending} className="space-y-6">
+      {validationMessage ? (
+        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-medium text-red-700">
+          {validationMessage}
+        </p>
+      ) : null}
+
+      <fieldset disabled={save.isPending} className="space-y-5">
         {section === "programs" ? (
           <>
             <div className="space-y-4">
@@ -401,9 +440,9 @@ export function SectionEditor<K extends UniversitySection>({
                 <h4 className="text-sm font-bold text-[var(--navy)]">
                   البيانات الأكاديمية ولغات التدريس
                 </h4>
-                <p className="text-xs text-[var(--muted)]">
+                {/* <p className="text-xs text-[var(--muted)]">
                   التخصص المرتبط والكلية والمستوى الدراسي والمدة المعتمدة.
-                </p>
+                </p> */}
               </div>
 
               <div className="grid min-w-0 gap-4 md:grid-cols-2">
@@ -416,6 +455,18 @@ export function SectionEditor<K extends UniversitySection>({
                       record && "academicMajor" in record ? record.academicMajor.nameAr : undefined
                     }
                     onChange={(value) => set("academicMajorId", value)}
+                    onSelected={(major) => {
+                      const majorName = major && "nameAr" in major ? major.nameAr : undefined;
+                      const shouldGenerateName = !values.nameAr?.trim() || values.nameAr === generatedProgramNameRef.current;
+                      const next = {
+                        ...values,
+                        academicMajorId: major?.id ?? "",
+                        ...(shouldGenerateName && majorName ? { nameAr: majorName } : {}),
+                      };
+                      if (shouldGenerateName && majorName) generatedProgramNameRef.current = majorName;
+                      setValues(next);
+                      queueDraft(next);
+                    }}
                   />
                   {errors.academicMajorId ? (
                     <p role="alert" className="mt-1 text-xs font-medium text-red-700">
@@ -445,55 +496,34 @@ export function SectionEditor<K extends UniversitySection>({
                 </div>
 
                 <div className="md:col-span-2">
-                  <div className="flex flex-wrap items-end gap-2"><div className="min-w-0 flex-1"><StudyLanguageMultiSelect value={values.languages ?? ""} options={languageOptions} onChange={(next) => set("languages", next)} disabled={studyLanguageCatalog.isFetching} error={errors.languages} /></div><button type="button" onClick={() => setLanguageManagerOpen(true)} className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 text-xs font-semibold text-[var(--navy)] hover:bg-slate-50"><Settings2Icon className="size-3.5" />إدارة لغات الدراسة</button></div>
+                  <div className="flex w-full max-w-xl flex-wrap items-end gap-2"><div className="min-w-0 flex-1"><StudyLanguageMultiSelect value={values.languages ?? ""} options={languageOptions} onChange={(next) => set("languages", next)} disabled={studyLanguageCatalog.isFetching} error={errors.languages} /></div><button type="button" onClick={() => setLanguageManagerOpen(true)} className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 text-xs font-semibold text-[var(--navy)] hover:bg-slate-50"><Settings2Icon className="size-3.5" />إدارة لغات الدراسة</button></div>
                   {studyLanguageCatalog.isError ? <p className="mt-1.5 text-[11px] text-red-700">تعذّر تحميل كتالوج اللغات. تبقى اللغات المحفوظة قابلة للعرض حتى إعادة المحاولة.</p> : null}
                 </div>
               </div>
             </div>
 
-            <div className="space-y-3 rounded-xl border border-[var(--line)] bg-[var(--surface-subtle)] p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="flex min-h-9 cursor-pointer items-center gap-2 text-xs font-bold text-[var(--navy)]">
-                  <input
-                    type="checkbox"
-                    className="size-4 accent-[var(--navy)]"
-                    checked={values.includeTuition === "yes"}
-                    onChange={(e) => set("includeTuition", e.target.checked ? "yes" : "")}
-                  />
-                  <span>إضافة / تحديث رسوم سنة أكاديمية محددة</span>
-                </label>
-                <span className="text-[11px] text-amber-900">
-                  يحفظ رسوم سنة واحدة دون استبدال سجل السنوات الأخرى
-                </span>
-              </div>
-
-              {values.includeTuition === "yes" ? (
-                <div className="grid gap-4 border-t border-[var(--line)] pt-3 sm:grid-cols-2">
-                  <div>
-                    <FormField label="الرسوم الدراسية *">
-                      <div className="flex" dir="ltr">
-                        <input type="text" inputMode="decimal" value={values.amount ?? ""} onChange={(event) => set("amount", event.target.value)} aria-label="مبلغ الرسوم الدراسية" className="min-h-10 min-w-0 flex-1 rounded-l-lg border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] focus:border-[var(--gold)] focus:outline-none" />
-                        <input type="text" dir="ltr" maxLength={3} value={values.currency ?? ""} onChange={(event) => set("currency", event.target.value.toUpperCase())} aria-label="رمز العملة" placeholder="USD" className="min-h-10 w-16 shrink-0 rounded-r-lg border border-l-0 border-[var(--line)] bg-[var(--surface-subtle)] px-2 text-center text-sm text-[var(--navy)] focus:border-[var(--gold)] focus:outline-none" />
-                      </div>
-                      {errors.amount || errors.currency ? <p role="alert" className="mt-1 text-xs font-medium text-red-700">{errors.amount ?? errors.currency}</p> : null}
-                    </FormField>
+            <div className="grid gap-4 border-t border-[var(--line)] pt-4 sm:grid-cols-2">
+              <div>
+                <FormField label="الرسوم الدراسية">
+                  <div className="flex" dir="ltr">
+                    <input type="text" inputMode="decimal" value={values.amount ?? ""} onChange={(event) => set("amount", event.target.value)} aria-label="مبلغ الرسوم الدراسية" className="min-h-10 min-w-0 flex-1 rounded-l-lg border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] focus:border-[var(--gold)] focus:outline-none" />
+                    <select dir="ltr" value={values.currency ?? "USD"} onChange={(event) => set("currency", event.target.value)} aria-label="عملة الرسوم الدراسية" className="min-h-10 w-20 shrink-0 rounded-r-lg border border-l-0 border-[var(--line)] bg-[var(--surface-subtle)] px-2 text-center text-sm text-[var(--navy)] focus:border-[var(--gold)] focus:outline-none">
+                      {currencyOptions(values.currency).map((currency) => <option key={currency} value={currency}>{currency}</option>)}
+                    </select>
                   </div>
-                  {select(
-                    "billingPeriod",
-                    "دورية الرسوم *",
-                    (["YEAR", "SEMESTER", "FULL_PROGRAM"] as const).map((v) => ({
-                      value: v,
-                      label: billingPeriodLabels[v],
-                    })),
-                  )}
-                  <FormField label={`السنة الأكاديمية${values.includeTuition === "yes" ? " *" : ""}`}><div className="relative"><select value={values.academicYear ?? ""} onChange={(event) => set("academicYear", event.target.value)} aria-label="السنة الأكاديمية" className={selectClass}><option value="">اختر السنة الأكاديمية</option>{academicYearOptions(values.academicYear).map((academicYear) => <option key={academicYear} value={academicYear}>{academicYear}</option>)}</select><ChevronDownIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[var(--muted)]" /></div>{errors.academicYear ? <p role="alert" className="mt-1 text-xs font-medium text-red-700">{errors.academicYear}</p> : null}</FormField>
-                  {errors.tuition ? (
-                    <p role="alert" className="text-xs font-medium text-red-700 sm:col-span-2">
-                      {errors.tuition}
-                    </p>
-                  ) : null}
-                </div>
-              ) : null}
+                  {errors.amount || errors.currency ? <p role="alert" className="mt-1 text-xs font-medium text-red-700">{errors.amount ?? errors.currency}</p> : null}
+                </FormField>
+              </div>
+              {select(
+                "billingPeriod",
+                "دورية الرسوم",
+                (["YEAR", "SEMESTER", "FULL_PROGRAM"] as const).map((v) => ({
+                  value: v,
+                  label: billingPeriodLabels[v],
+                })),
+              )}
+              <FormField label="السنة الأكاديمية"><div className="relative"><select value={values.academicYear ?? ""} onChange={(event) => set("academicYear", event.target.value)} aria-label="السنة الأكاديمية" className={selectClass}><option value="">اختر السنة الأكاديمية</option>{academicYearOptions(values.academicYear).map((academicYear) => <option key={academicYear} value={academicYear}>{academicYear}</option>)}</select><ChevronDownIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[var(--muted)]" /></div>{errors.academicYear ? <p role="alert" className="mt-1 text-xs font-medium text-red-700">{errors.academicYear}</p> : null}</FormField>
+              {errors.tuition ? <p role="alert" className="text-xs font-medium text-red-700 sm:col-span-2">{errors.tuition}</p> : null}
             </div>
           </>
         ) : null}
@@ -555,9 +585,7 @@ export function SectionEditor<K extends UniversitySection>({
 
         <div className="space-y-4">
           <div className="border-b border-[var(--line)] pb-2">
-            <h4 className="text-sm font-bold text-[var(--navy)]">
-              {section === "gallery" ? "بيانات الصورة والحالة" : "التوثيق والحالة التحريرية"}
-            </h4>
+            <h4 className="text-sm font-bold text-[var(--navy)]">{section === "gallery" ? "بيانات الصورة" : "التوثيق"}</h4>
           </div>
 
           <div className="grid min-w-0 gap-4 md:grid-cols-2">
@@ -568,13 +596,14 @@ export function SectionEditor<K extends UniversitySection>({
               </>
             ) : (
               <>
-                <div className="md:col-span-2">
+                <div className="min-w-0">
                   <ImageUpload
                     key={pendingImage ? `imageUrl-pending-${pendingImage.name}-${pendingImage.lastModified}-${pendingImage.size}` : `imageUrl-stored-${values.imageUrl ?? ""}`}
                     label="صورة المعرض"
+                    compact
                     file={pendingImage}
                     existingUrl={values.imageUrl}
-                    onFileChange={setPendingImage}
+                    onFileChange={setGalleryImage}
                     disabled={save.isPending || Boolean(imageUploads.uploadingField)}
                     uploading={imageUploads.uploadingField === "imageUrl"}
                     progress={imageUploads.progressByField.imageUrl}
@@ -585,21 +614,21 @@ export function SectionEditor<K extends UniversitySection>({
               </>
             )}
 
-            {select(
+            {!onDraftSave ? select(
               "status",
               "الحالة التحريرية",
               (["DRAFT", "PUBLISHED", "ARCHIVED"] as const).map((v) => ({
                 value: v,
                 label: statusOptionLabels[v],
               })),
-            )}
+            ) : null}
           </div>
         </div>
       </fieldset>
 
-      <div className="flex flex-wrap gap-2 border-t border-[var(--line)] pt-4">
+      {!onDraftSave ? <div className="flex flex-wrap gap-2 border-t border-[var(--line)] pt-4">
         <button type="button" onClick={() => void saveEditor()} className={primaryButtonClass} disabled={save.isPending || Boolean(imageUploads.uploadingField)}>
-          {save.isPending || imageUploads.uploadingField ? "جارٍ الحفظ…" : onDraftSave ? "إضافة إلى الحفظ النهائي" : "حفظ السجل"}
+          {save.isPending || imageUploads.uploadingField ? "جارٍ الحفظ…" : "حفظ السجل"}
         </button>
         <button
           type="button"
@@ -609,7 +638,7 @@ export function SectionEditor<K extends UniversitySection>({
         >
           إلغاء
         </button>
-      </div>
+      </div> : null}
       <StudyLanguagesModal open={languageManagerOpen} onClose={() => setLanguageManagerOpen(false)} />
     </div>
   );

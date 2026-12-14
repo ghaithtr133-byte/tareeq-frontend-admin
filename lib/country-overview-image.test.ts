@@ -124,3 +124,30 @@ test("TA-111: failed Overview upload retains the stored image and sends no Count
     apiClient.defaults.adapter = originalAdapter;
   }
 });
+
+test("explicit saved-image removal sends null, while unchanged and replacement fields retain PATCH semantics", () => {
+  const before = country();
+  const unchanged = initialContentValues("countries", before);
+  assert.throws(
+    () => toContentPatch("countries", unchanged, before, { statusChanged: false }),
+    /لا توجد تغييرات للحفظ/,
+  );
+
+  const removed = { ...unchanged, imageUrl: "" };
+  assert.deepEqual(
+    toContentPatch("countries", removed, before, {
+      statusChanged: false,
+      clearedFields: new Set(["imageUrl"]),
+    }),
+    { imageUrl: null },
+  );
+
+  const replacement = { ...unchanged, imageUrl: uploadedOverviewUrl };
+  assert.deepEqual(
+    toContentPatch("countries", replacement, before, {
+      statusChanged: false,
+      clearedFields: new Set(["imageUrl"]),
+    }),
+    { imageUrl: uploadedOverviewUrl },
+  );
+});

@@ -42,6 +42,7 @@ import { useContentDetail } from "@/hook/queries/use-content-queries";
 import { FaqParentSelector } from "./faq-parent-selector";
 import { FaqEditor } from "./faq-editor";
 import { FaqOrder } from "./faq-order";
+import { DialogBackdrop } from "@/components/ui/dialog-backdrop";
 
 export function FaqPage({ initialGroup }: { initialGroup?: FaqGroup } = {}) {
   const access = useAdminAccess();
@@ -397,7 +398,14 @@ export function FaqPage({ initialGroup }: { initialGroup?: FaqGroup } = {}) {
       ) : null}
 
       {faqToDelete ? (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/50 p-5" role="presentation">
+        <DialogBackdrop
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/50 p-5"
+          onDismiss={() => {
+            setDeleteError("");
+            setFaqToDelete(undefined);
+          }}
+          dismissDisabled={remove.isPending}
+        >
           <div role="dialog" aria-modal="true" aria-labelledby="delete-faq-title" aria-describedby="delete-faq-description" className="w-full max-w-md rounded-2xl bg-white p-5 text-right shadow-2xl">
             <h3 id="delete-faq-title" className="font-bold text-[var(--navy)]">حذف السؤال؟</h3>
             <p id="delete-faq-description" className="mt-2 text-sm text-[var(--muted)]">سيُحذف السؤال «{faqToDelete.questionAr}» نهائياً. هل تريد المتابعة؟</p>
@@ -407,7 +415,7 @@ export function FaqPage({ initialGroup }: { initialGroup?: FaqGroup } = {}) {
               <button type="button" className={buttonClass} disabled={remove.isPending} onClick={() => { setDeleteError(""); setFaqToDelete(undefined); }}>إلغاء</button>
             </div>
           </div>
-        </div>
+        </DialogBackdrop>
       ) : null}
     </section>
   );

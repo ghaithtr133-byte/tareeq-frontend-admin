@@ -48,8 +48,9 @@ test("TA-100: Native dialog focus and Escape behavior remain intact with restora
 test("TA-112: A closed Profile Dialog retains the browser's hidden display and React state controls its lifecycle", () => {
   assert.match(dialogSource, /className="m-auto open:flex/);
   assert.doesNotMatch(dialogSource, /className="m-auto flex/);
-  assert.match(source, /function closeProfileDialog\(\) \{\s*setProfileDialogOpen\(false\);\s*\}/);
+  assert.match(source, /function closeProfileDialog\(\) \{\s*if \(!profileSavePending\) setProfileDialogOpen\(false\);\s*\}/);
   assert.match(dialogSource, /onClose=\{\(\) => setProfileDialogOpen\(false\)\}/);
   assert.match(dialogSource, /onCancel=\{\(event\) => \{\s*event\.preventDefault\(\);\s*closeProfileDialog\(\);/);
-  assert.match(dialogSource, /onClick=\{closeProfileDialog\}/);
+  assert.match(dialogSource, /onMouseDown=\{\(event\) => \{\s*if \(event\.target === event\.currentTarget\) closeProfileDialog\(\);/);
+  assert.match(source, /onPendingChange=\{setProfileSavePending\}/);
 });

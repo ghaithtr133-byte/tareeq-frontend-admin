@@ -38,6 +38,7 @@ import { DirectorySelector } from "@/components/universities/controls";
 import { ContentImageCard } from "@/components/content/content-image-card";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { SwitchToggle } from "@/components/ui/switch-toggle";
+import { DialogBackdrop } from "@/components/ui/dialog-backdrop";
 import { ErrorState, LoadingState } from "@/components/dashboard/states";
 import {
   ChevronDownIcon,
@@ -64,7 +65,7 @@ import { articleSlugConflictFallback, articleSlugFallback } from "@/lib/article-
 import { StaleContentSessionError } from "@/lib/content-session";
 import { contentErrorFieldName, contentSaveErrorMessage } from "@/lib/content-save-feedback";
 import { focusFirstInvalidField } from "@/lib/form-error-navigation";
-import { UniversityRelatedSaveError, type UniversityRelatedSaveCoordinator } from "@/lib/university-unified-save";
+import { UniversityRelatedSaveError, UniversityRelatedValidationError, type UniversityRelatedSaveCoordinator } from "@/lib/university-unified-save";
 import { useAdminAccess } from "@/providers/admin-access-provider";
 
 const inputClass =
@@ -357,6 +358,7 @@ export function ContentFormPage({
 
   const [submitError, setSubmitError] = useState<string>();
   const [pendingImages, setPendingImages] = useState<PendingImageFiles>({});
+  const [clearedImageFields, setClearedImageFields] = useState<Set<string>>(() => new Set());
   const [relationshipChecks, setRelationshipChecks] = useState(0);
   const [contentSuggestion, setContentSuggestion] = useState<ArticleContentSuggestionState>();
   const [articleAiError, setArticleAiError] = useState<ReturnType<typeof articleAiSuggestionError>>();
@@ -619,6 +621,9 @@ export function ContentFormPage({
     if (submissionRef.current || create.isPending || update.isPending) return;
     submissionRef.current = true;
     try {
+      if (resource === "universities" && universityRelatedSave?.hasPendingChanges) {
+        universityRelatedSave.validate(values.status as "DRAFT" | "PUBLISHED" | "ARCHIVED");
+      }
       let valuesForPersistence = values;
       if (resource === "articles") {
         const optimizationInput = articleOptimizationInput(values);
@@ -659,6 +664,11 @@ export function ContentFormPage({
         (field, url) => {
           setValue(field, url, { shouldDirty: true, shouldValidate: true });
           setPendingImages((current) => ({ ...current, [field]: undefined }));
+          setClearedImageFields((current) => {
+            const next = new Set(current);
+            next.delete(field);
+            return next;
+          });
         },
       );
       const persistedRecord = (detail.data as ContentRecord | undefined) ?? createdRecord;
@@ -670,7 +680,7 @@ export function ContentFormPage({
         !formState.isDirty &&
         !Object.values(pendingImages).some(Boolean)
       ) {
-        await universityRelatedSave.save(persistedId);
+          await universityRelatedSave.save(persistedId, valuesForPersistence.status as "DRAFT" | "PUBLISHED" | "ARCHIVED");
         router.replace(`/admin/${resource}`);
         return;
       }
@@ -678,6 +688,7 @@ export function ContentFormPage({
         persistedId && persistedRecord
           ? toContentPatch(resource, valuesForPersistence, persistedRecord, {
               statusChanged: Boolean(formState.dirtyFields.status),
+              clearedFields: clearedImageFields,
             })
           : toContentPayload(resource, valuesForPersistence);
       const payload =
@@ -708,12 +719,17 @@ export function ContentFormPage({
         const relatedUniversityId = persistedId ?? savedRecord?.id;
         if (!relatedUniversityId) throw new UniversityRelatedSaveError("university-programs");
         if (savedRecord) reset(initialContentValues(resource, savedRecord));
-        await universityRelatedSave.save(relatedUniversityId);
+        await universityRelatedSave.save(relatedUniversityId, valuesForPersistence.status as "DRAFT" | "PUBLISHED" | "ARCHIVED");
       }
       router.replace(`/admin/${resource}`);
     } catch (error) {
       if (error instanceof PendingImageUploadError) return;
       if (error instanceof StaleContentSessionError) return;
+      if (error instanceof UniversityRelatedValidationError) {
+        setSubmitError("راجع الحقول غير المكتملة في القسم المرتبط قبل حفظ الجامعة.");
+        focusFirstInvalidField([error.sectionId]);
+        return;
+      }
       if (error instanceof UniversityRelatedSaveError) {
         setSubmitError("تم حفظ الجامعة، لكن تعذّر حفظ أحد الأقسام المرتبطة. لم تُفقد التغييرات المتبقية.");
         focusFirstInvalidField([error.sectionId]);
@@ -857,7 +873,9 @@ export function ContentFormPage({
     const directionalClass = direction === "ltr" ? "text-left" : "text-right";
     const spanClass = isFullWidthField(field) ? "md:col-span-2" : "";
     const publishingControlClass =
-      field.name === "status"
+      resource === "universities" && (field.name === "status" || field.name === "featured")
+        ? "w-full"
+        : field.name === "status"
         ? "w-full sm:w-64"
         : field.name === "featured"
           ? "w-full sm:w-auto"
@@ -1121,7 +1139,7 @@ export function ContentFormPage({
                   {resource === "universities" && section.id === "overview" ? (
                     <h4 className="text-sm font-bold text-[var(--navy)]">نظرة عامة عن الجامعة</h4>
                   ) : null}
-                  <div className={section.id === "publishing" ? "flex flex-wrap items-end gap-4" : "grid gap-4 md:grid-cols-2"}>
+                  <div className={section.id === "publishing" ? resource === "universities" ? "grid gap-4 md:grid-cols-2" : "flex flex-wrap items-end gap-4" : "grid gap-4 md:grid-cols-2"}>
                     {fieldNames.map((name) => renderField(name))}
                   </div>
                 </>
@@ -1220,16 +1238,27 @@ export function ContentFormPage({
                     altError={errors.logoAltAr?.message}
                     altPlaceholder="مثال: شعار الجامعة الرسمي"
                     manualUrlAvailable={false}
+                    canClear={Boolean(id)}
                     disabled={isPending}
                     selectedFile={pendingImages.logoUrl}
                     onFileChange={(file) => {
                       imageUploads.clearError("logoUrl");
                       setPendingImages((current) => ({ ...current, logoUrl: file }));
+                      if (file) setClearedImageFields((current) => {
+                        const next = new Set(current);
+                        next.delete("logoUrl");
+                        return next;
+                      });
                     }}
                     uploading={imageUploads.uploadingField === "logoUrl"}
                     uploadProgress={imageUploads.progressByField.logoUrl}
                     uploadError={imageUploads.errorsByField.logoUrl}
-                    onUrlChange={(url) => setValue("logoUrl", url, { shouldDirty: true, shouldValidate: true })}
+                    onRemoveSavedImage={() => {
+                      setPendingImages((current) => ({ ...current, logoUrl: undefined }));
+                      setValue("logoUrl", "", { shouldDirty: true, shouldValidate: true });
+                      setClearedImageFields((current) => new Set(current).add("logoUrl"));
+                      clearErrors("logoUrl");
+                    }}
                     urlInputProps={register("logoUrl")}
                     altInputProps={register("logoAltAr")}
                   />
@@ -1250,16 +1279,27 @@ export function ContentFormPage({
                     altError={errors[imageAltField]?.message}
                     altPlaceholder="مثال: صورة توضيحية مناسبة للمحتوى"
                     manualUrlAvailable={false}
+                    canClear={Boolean(id)}
                     disabled={isPending}
                     selectedFile={pendingImages[imageField]}
                     onFileChange={(file) => {
                       imageUploads.clearError(imageField);
                       setPendingImages((current) => ({ ...current, [imageField]: file }));
+                      if (file) setClearedImageFields((current) => {
+                        const next = new Set(current);
+                        next.delete(imageField);
+                        return next;
+                      });
                     }}
                     uploading={imageUploads.uploadingField === imageField}
                     uploadProgress={imageUploads.progressByField[imageField]}
                     uploadError={imageUploads.errorsByField[imageField]}
-                    onUrlChange={(url) => setValue(imageField, url, { shouldDirty: true, shouldValidate: true })}
+                    onRemoveSavedImage={() => {
+                      setPendingImages((current) => ({ ...current, [imageField]: undefined }));
+                      setValue(imageField, "", { shouldDirty: true, shouldValidate: true });
+                      setClearedImageFields((current) => new Set(current).add(imageField));
+                      clearErrors(imageField);
+                    }}
                     urlInputProps={register(imageField)}
                     altInputProps={register(imageAltField)}
                   />
@@ -1276,17 +1316,27 @@ export function ContentFormPage({
                     urlError={errors.overviewImageUrl?.message}
                     altError={errors.overviewImageAltAr?.message}
                     altPlaceholder="مثال: طلبة في الحرم الجامعي"
-                    canClear
+                    canClear={Boolean(id)}
                     disabled={isPending}
                     selectedFile={pendingImages.overviewImageUrl}
                     onFileChange={(file) => {
                       imageUploads.clearError("overviewImageUrl");
                       setPendingImages((current) => ({ ...current, overviewImageUrl: file }));
+                      if (file) setClearedImageFields((current) => {
+                        const next = new Set(current);
+                        next.delete("overviewImageUrl");
+                        return next;
+                      });
                     }}
                     uploading={imageUploads.uploadingField === "overviewImageUrl"}
                     uploadProgress={imageUploads.progressByField.overviewImageUrl}
                     uploadError={imageUploads.errorsByField.overviewImageUrl}
-                    onUrlChange={(url) => setValue("overviewImageUrl", url, { shouldDirty: true, shouldValidate: true })}
+                    onRemoveSavedImage={() => {
+                      setPendingImages((current) => ({ ...current, overviewImageUrl: undefined }));
+                      setValue("overviewImageUrl", "", { shouldDirty: true, shouldValidate: true });
+                      setClearedImageFields((current) => new Set(current).add("overviewImageUrl"));
+                      clearErrors("overviewImageUrl");
+                    }}
                     urlInputProps={register("overviewImageUrl")}
                     altInputProps={register("overviewImageAltAr")}
                   />
@@ -1394,8 +1444,8 @@ export function ContentFormPage({
       ) : null}
 
       {seoFailure && pendingArticleSave ? (
-        <div role="dialog" aria-modal="true" aria-labelledby="article-seo-failure-title" className="fixed inset-0 z-50 flex items-end bg-slate-950/45 p-4 sm:items-center sm:justify-center" dir="rtl">
-          <div className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
+        <DialogBackdrop className="fixed inset-0 z-50 flex items-end bg-slate-950/45 p-4 sm:items-center sm:justify-center" dir="rtl" onDismiss={() => { setSeoFailure(undefined); setPendingArticleSave(undefined); }}>
+          <div role="dialog" aria-modal="true" aria-labelledby="article-seo-failure-title" className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
             <h3 id="article-seo-failure-title" className="text-lg font-bold text-[var(--navy)]">فشل توليد SEO باستخدام Gemini</h3>
             <p className="mt-2 text-sm leading-6 text-[var(--muted)]">{seoFailure.message}</p>
             {articleAiErrorDetail(seoFailure) ? <p className="mt-1 text-xs text-[var(--muted)]">{articleAiErrorDetail(seoFailure)}</p> : null}
@@ -1413,12 +1463,12 @@ export function ContentFormPage({
             </div>
             <p className="mt-3 text-xs leading-5 text-[var(--muted)]">يُنشئ الخادم بيانات SEO من المحتوى الحالي دون استدعاء Gemini.</p>
           </div>
-        </div>
+        </DialogBackdrop>
       ) : null}
 
       {saveConflict ? (
-        <div role="dialog" aria-modal="true" aria-labelledby="article-conflict-title" className="fixed inset-0 z-50 flex items-end bg-slate-950/45 p-4 sm:items-center sm:justify-center" dir="rtl">
-          <div className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
+        <DialogBackdrop className="fixed inset-0 z-50 flex items-end bg-slate-950/45 p-4 sm:items-center sm:justify-center" dir="rtl" onDismiss={() => setSaveConflict(undefined)}>
+          <div role="dialog" aria-modal="true" aria-labelledby="article-conflict-title" className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
             <h3 id="article-conflict-title" className="text-lg font-bold text-[var(--navy)]">{saveConflict.code === "PUBLISHED_SLUG_IMMUTABLE" ? "المعرّف النصي للمقال المنشور ثابت" : "تعارض في آخر نسخة محفوظة"}</h3>
             <p className="mt-2 text-sm leading-6 text-[var(--muted)]">{saveConflict.code === "PUBLISHED_SLUG_IMMUTABLE" ? "احتفظنا بتعديلاتك. لا يمكن تغيير معرّف المقال بعد أول نشر؛ راجع المعرّف ثم احفظ التعديلات الأخرى دون إعادة محاولة تلقائية." : "احتفظنا بتعديلاتك ولم نعد إرسالها. حمّل النسخة الأحدث للمراجعة ثم وفّق التغييرات يدويًا قبل محاولة حفظ جديدة."}</p>
             <div className="mt-5 flex flex-wrap gap-2">
@@ -1427,7 +1477,7 @@ export function ContentFormPage({
               <button type="button" onClick={() => setSaveConflict(undefined)} className="min-h-10 cursor-pointer rounded-xl border border-[var(--line)] bg-white px-4 text-xs font-semibold text-[var(--navy)] hover:bg-slate-50">إغلاق</button>
             </div>
           </div>
-        </div>
+        </DialogBackdrop>
       ) : null}
 
       {hardDeleteOpen && hardDeleteResource && id && hardDeleteName ? (

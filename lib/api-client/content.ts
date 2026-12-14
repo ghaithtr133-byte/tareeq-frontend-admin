@@ -240,18 +240,18 @@ export interface CountryInput {
   countryCode?: string | null; overviewImageUrl?: string | null; overviewImageAltAr?: string | null; studyLanguageAr?: string | null; tuitionSummaryAr?: string | null; admissionSummaryAr?: string | null; applicationDatesSummaryAr?: string | null;
   studyGuideSections?: CountryStudyGuideSectionInput[];
   nameAr?: string; nameEn?: string; introductionAr?: string; introductionEn?: string; detailsAr?: string; detailsEn?: string;
-  imageUrl?: string; imageAltAr?: string; imageAltEn?: string; slug?: string; featured?: boolean;
+  imageUrl?: string | null; imageAltAr?: string; imageAltEn?: string; slug?: string; featured?: boolean;
   status?: PublicationStatus; seoTitleAr?: string; seoDescriptionAr?: string;
 }
 export interface UniversityInput {
   cityId?: string | null; universityType?: "PUBLIC" | "PRIVATE" | null;
-  logoUrl?: string; logoAltAr?: string; logoAltEn?: string;
+  logoUrl?: string | null; logoAltAr?: string; logoAltEn?: string;
   nameAr?: string; nameEn?: string; officialName?: string; countryId?: string; cityAr?: string; cityEn?: string;
-  overviewAr?: string; summaryAr?: string | null; overviewEn?: string; officialWebsite?: string; imageUrl?: string; imageAltAr?: string; imageAltEn?: string;
+  overviewAr?: string; summaryAr?: string | null; overviewEn?: string; officialWebsite?: string; imageUrl?: string | null; imageAltAr?: string; imageAltEn?: string;
   slug?: string; featured?: boolean; status?: PublicationStatus; seoTitleAr?: string; seoDescriptionAr?: string;
 }
 export interface ScholarshipInput {
-  imageUrl?: string; imageAltAr?: string; imageAltEn?: string;
+  imageUrl?: string | null; imageAltAr?: string; imageAltEn?: string;
   titleAr?: string; titleEn?: string; countryId?: string | null; universityId?: string | null; studyLevel?: string; fundingType?: string;
   summaryAr?: string | null;
   requirementsAr?: string; requirementsEn?: string; descriptionAr?: string; descriptionEn?: string; verifiedDeadline?: string | null;
@@ -260,13 +260,13 @@ export interface ScholarshipInput {
 }
 export interface ServiceInput {
   titleAr?: string; titleEn?: string; summaryAr?: string; summaryEn?: string; descriptionAr?: string; descriptionEn?: string;
-  imageUrl?: string; imageAltAr?: string; imageAltEn?: string; slug?: string; featured?: boolean;
+  imageUrl?: string | null; imageAltAr?: string; imageAltEn?: string; slug?: string; featured?: boolean;
   status?: PublicationStatus; seoTitleAr?: string; seoDescriptionAr?: string;
 }
 export interface ArticleInput {
   scholarshipIds?: string[];
   titleAr?: string; titleEn?: string; summaryAr?: string; summaryEn?: string; bodyAr?: ArticleRichTextBlock[]; bodyEn?: ArticleRichTextBlock[] | null;
-  coverImageUrl?: string; coverImageAltAr?: string; coverImageAltEn?: string; countryId?: string | null; universityId?: string | null;
+  coverImageUrl?: string | null; coverImageAltAr?: string; coverImageAltEn?: string; countryId?: string | null; universityId?: string | null;
   scholarshipId?: string | null; slug?: string; featured?: boolean; status?: PublicationStatus; seoMode?: "deterministic"; seoTitleAr?: string; seoDescriptionAr?: string;
 }
 

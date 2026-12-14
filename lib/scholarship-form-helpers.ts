@@ -227,7 +227,7 @@ export function isScholarshipUniversityCompatible(
 export function buildScholarshipPatch(
   values: ContentFormValues,
   baseline: Scholarship,
-  options?: { statusChanged?: boolean },
+  options?: { statusChanged?: boolean; clearedFields?: ReadonlySet<string> },
 ): ScholarshipInput {
   const safeValues: ContentFormValues =
     baseline.status === "PUBLISHED"

@@ -50,22 +50,22 @@ const statusLabelMap: Record<PublicationStatus, string> = {
 const studyGuideSections: ReadonlyArray<{
   section: CountryStudyGuideSectionKey;
   title: string;
-  helper: string;
+  // helper: string;
 }> = [
   {
     section: "ACADEMIC_SYSTEM",
     title: "نظام الدراسة والتخصصات",
-    helper: "يظهر هذا الوصف في قسم نظام الدراسة والتخصصات على صفحة الدولة العامة.",
+    // helper: "يظهر هذا الوصف في قسم نظام الدراسة والتخصصات على صفحة الدولة العامة.",
   },
   {
     section: "ADMISSION_DOCUMENTS",
     title: "القبول والوثائق المطلوبة",
-    helper: "يظهر هذا الوصف في قسم القبول والوثائق المطلوبة على صفحة الدولة العامة.",
+    // helper: "يظهر هذا الوصف في قسم القبول والوثائق المطلوبة على صفحة الدولة العامة.",
   },
   {
     section: "COSTS_STUDENT_LIFE",
     title: "التكاليف والحياة الطلابية",
-    helper: "يظهر هذا الوصف في قسم التكاليف والحياة الطلابية على صفحة الدولة العامة.",
+    // helper: "يظهر هذا الوصف في قسم التكاليف والحياة الطلابية على صفحة الدولة العامة.",
   },
 ];
 
@@ -112,6 +112,7 @@ export function CountryFormPage({ id }: { id?: string }) {
   const [submitError, setSubmitError] = useState<string>();
   const [slugManuallyEdited, setSlugManuallyEdited] = useState(false);
   const [pendingImages, setPendingImages] = useState<PendingImageFiles>({});
+  const [clearedImageFields, setClearedImageFields] = useState<Set<string>>(() => new Set());
   const [hardDeleteOpen, setHardDeleteOpen] = useState(false);
 
   const submissionRef = useRef(false);
@@ -284,12 +285,18 @@ export function CountryFormPage({ id }: { id?: string }) {
         (field, url) => {
           setValue(field, url, { shouldDirty: true, shouldValidate: true });
           setPendingImages((current) => ({ ...current, [field]: undefined }));
+          setClearedImageFields((current) => {
+            const next = new Set(current);
+            next.delete(field);
+            return next;
+          });
         },
       );
       const payload =
         id && countryRecord
           ? toContentPatch("countries", valuesWithUploadedImages, countryRecord, {
               statusChanged: Boolean(formState.dirtyFields.status),
+              clearedFields: clearedImageFields,
             })
           : toContentPayload("countries", valuesWithUploadedImages);
       if (id) await update.mutateAsync({ id, input: payload });
@@ -723,7 +730,7 @@ export function CountryFormPage({ id }: { id?: string }) {
           <SectionHeader
             step="03"
             title="دليل الدراسة التفصيلي"
-            description="تُحفظ الأقسام الثلاثة مع الدولة نفسها وتظهر بالترتيب نفسه على صفحة الدولة العامة."
+            // description="تُحفظ الأقسام الثلاثة مع الدولة نفسها وتظهر بالترتيب نفسه على صفحة الدولة العامة."
           />
           <div className="grid gap-4">
             {studyGuideSections.map((section, index) => {
@@ -734,7 +741,6 @@ export function CountryFormPage({ id }: { id?: string }) {
                   <label htmlFor={`countries-studyGuide-${index}`} className="block text-[15px] font-semibold text-[var(--navy)]">
                     {section.title}
                   </label>
-                  <p className="mt-1 text-[13px] leading-6 text-[var(--muted)]">{section.helper}</p>
                   <textarea
                     id={`countries-studyGuide-${index}`}
                     dir="rtl"
@@ -779,18 +785,25 @@ export function CountryFormPage({ id }: { id?: string }) {
               urlError={errors.imageUrl?.message}
               altError={errors.imageAltAr?.message}
               altPlaceholder="مثال: الحرم الجامعي في إسطنبول"
-              canClear={!isEditMode || !countryRecord?.imageUrl}
+              canClear={Boolean(isEditMode && countryRecord?.imageUrl)}
               disabled={isPending}
               selectedFile={pendingImages.imageUrl}
               onFileChange={(file) => {
                 imageUploads.clearError("imageUrl");
                 setPendingImages((current) => ({ ...current, imageUrl: file }));
+                if (file) setClearedImageFields((current) => {
+                  const next = new Set(current);
+                  next.delete("imageUrl");
+                  return next;
+                });
               }}
               uploading={imageUploads.uploadingField === "imageUrl"}
               uploadProgress={imageUploads.progressByField.imageUrl}
               uploadError={imageUploads.errorsByField.imageUrl}
-              onUrlChange={(nextUrl) => {
-                setValue("imageUrl", nextUrl, { shouldDirty: true, shouldValidate: true });
+              onRemoveSavedImage={() => {
+                setPendingImages((current) => ({ ...current, imageUrl: undefined }));
+                setValue("imageUrl", "", { shouldDirty: true, shouldValidate: true });
+                setClearedImageFields((current) => new Set(current).add("imageUrl"));
                 clearErrors("imageUrl");
               }}
               urlInputProps={register("imageUrl")}
@@ -808,21 +821,25 @@ export function CountryFormPage({ id }: { id?: string }) {
               urlError={errors.overviewImageUrl?.message}
               altError={errors.overviewImageAltAr?.message}
               altPlaceholder="مثال: مكتبة جامعية حديثة للطلبة الدوليين"
-              canClear
+              canClear={Boolean(isEditMode && countryRecord?.overviewImageUrl)}
               disabled={isPending}
               selectedFile={pendingImages.overviewImageUrl}
               onFileChange={(file) => {
                 imageUploads.clearError("overviewImageUrl");
                 setPendingImages((current) => ({ ...current, overviewImageUrl: file }));
+                if (file) setClearedImageFields((current) => {
+                  const next = new Set(current);
+                  next.delete("overviewImageUrl");
+                  return next;
+                });
               }}
               uploading={imageUploads.uploadingField === "overviewImageUrl"}
               uploadProgress={imageUploads.progressByField.overviewImageUrl}
               uploadError={imageUploads.errorsByField.overviewImageUrl}
-              onUrlChange={(nextUrl) => {
-                setValue("overviewImageUrl", nextUrl, {
-                  shouldDirty: true,
-                  shouldValidate: true,
-                });
+              onRemoveSavedImage={() => {
+                setPendingImages((current) => ({ ...current, overviewImageUrl: undefined }));
+                setValue("overviewImageUrl", "", { shouldDirty: true, shouldValidate: true });
+                setClearedImageFields((current) => new Set(current).add("overviewImageUrl"));
                 clearErrors("overviewImageUrl");
               }}
               urlInputProps={register("overviewImageUrl")}

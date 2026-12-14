@@ -11,6 +11,7 @@ import { arabicApiErrorMessage, normalizeApiError } from "@/lib/api-client/error
 import { StaleContentSessionError } from "@/lib/content-session";
 import { useContentHardDeleteMutation } from "@/hook/mutations/use-content-hard-delete-mutation";
 import { useAdminAccess } from "@/providers/admin-access-provider";
+import { DialogBackdrop } from "@/components/ui/dialog-backdrop";
 
 const labels: Record<HardDeletableContentResource, string> = {
   countries: "الدولة",
@@ -132,7 +133,11 @@ export function ContentHardDeleteDialog({
   const requiresConfirmation = Boolean(conflict?.confirmation);
   const showSubmit = !blocked && (!requiresConfirmation || canConfirm);
   return (
-    <div className="fixed inset-0 z-[70] flex items-end justify-center overflow-y-auto bg-slate-950/50 p-3 sm:items-center sm:p-5" role="presentation">
+    <DialogBackdrop
+      className="fixed inset-0 z-[70] flex items-end justify-center overflow-y-auto bg-slate-950/50 p-3 sm:items-center sm:p-5"
+      onDismiss={onClose}
+      dismissDisabled={pending}
+    >
       <div role="dialog" aria-modal="true" aria-labelledby="content-hard-delete-title" aria-describedby="content-hard-delete-description" className="max-h-[calc(100dvh-1.5rem)] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-4 text-right shadow-2xl sm:max-h-[calc(100dvh-2.5rem)] sm:p-5">
         <h3 id="content-hard-delete-title" className="text-lg font-bold text-[var(--navy)]">حذف {label} نهائياً</h3>
         <p id="content-hard-delete-description" className="mt-2 text-sm leading-6 text-[var(--muted)]">سيُحذف {label} «{record.nameAr}» نهائياً. هذا الإجراء دائم ولا يمكن التراجع عنه.</p>
@@ -144,6 +149,6 @@ export function ContentHardDeleteDialog({
           <button ref={cancelRef} type="button" disabled={pending} onClick={onClose} className="inline-flex min-h-10 items-center justify-center rounded-lg border border-[var(--line)] px-4 py-2 text-xs font-semibold text-[var(--navy)] hover:bg-slate-50 disabled:opacity-45">إلغاء</button>
         </div>
       </div>
-    </div>
+    </DialogBackdrop>
   );
 }

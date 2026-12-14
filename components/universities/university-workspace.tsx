@@ -50,8 +50,8 @@ import {
 } from "@/components/ui/admin-icons";
 import { buttonClass, inputClass, PageControls, panelClass, primaryButtonClass } from "./controls";
 import { SectionEditor } from "./section-editor";
-import { sectionPayload, type ManagementValues } from "@/lib/university-form";
-import { UniversityRelatedSaveError, type UniversityRelatedSaveCoordinator } from "@/lib/university-unified-save";
+import { isUntouchedSectionDraft, sectionPayload, type ManagementValues } from "@/lib/university-form";
+import { UniversityRelatedSaveError, UniversityRelatedValidationError, type UniversityRelatedSaveCoordinator } from "@/lib/university-unified-save";
 
 const labels: Record<UniversitySection | "overview", string> = {
   overview: "بيانات الجامعة",
@@ -73,10 +73,13 @@ type PendingUniversitySection = {
   section: UniversitySection;
   values: ManagementValues;
   image?: File;
+  record?: SectionRecords[UniversitySection];
+  operation?: "detach" | "reorder";
+  orderedIds?: string[];
 };
 
 const addLabels: Record<UniversitySection, string> = {
-  programs: "إضافة برنامج آخر",
+  programs: "إضافة تخصص آخر",
   "admission-requirements": "إضافة شرط قبول آخر",
   gallery: "إضافة صورة أخرى",
 };
@@ -86,6 +89,16 @@ const sectionAnchors: Record<UniversitySection, "university-programs" | "univers
   "admission-requirements": "university-admission-requirements",
   gallery: "university-gallery",
 };
+
+const sectionValidationMessages: Record<UniversitySection, string> = {
+  programs: "أكمل الحقول المطلوبة للتخصص قبل الحفظ.",
+  "admission-requirements": "أكمل الحقول المطلوبة لشرط القبول قبل الحفظ.",
+  gallery: "اختر صورة للمعرض قبل الحفظ.",
+};
+
+function isNoChangesError(error: unknown) {
+  return error instanceof Error && error.message.includes("لا توجد تغييرات للحفظ");
+}
 
 function formatIsoDate(value: string | null | undefined) {
   if (!value) return "—";
@@ -177,10 +190,12 @@ function OrderEditor({
   images,
   universityId,
   close,
+  onDraftOrder,
 }: {
   images: GalleryImage[];
   universityId: string;
   close: () => void;
+  onDraftOrder?: (orderedIds: string[]) => void;
 }) {
   const [order, setOrder] = useState(images);
   const [stale, setStale] = useState(false);
@@ -259,6 +274,11 @@ function OrderEditor({
           className={primaryButtonClass}
           disabled={stale || mutation.isPending || !order.length}
           onClick={async () => {
+            if (onDraftOrder) {
+              onDraftOrder(order.map((image) => image.id));
+              close();
+              return;
+            }
             try {
               await mutation.mutateAsync({ orderedIds: order.map((image) => image.id) });
               close();
@@ -287,9 +307,11 @@ function OrderEditor({
 function GalleryOrder({
   universityId,
   close,
+  onDraftOrder,
 }: {
   universityId: string;
   close: () => void;
+  onDraftOrder?: (orderedIds: string[]) => void;
 }) {
   const query = useGalleryOrder(universityId);
   return query.isPending || query.isFetching ? (
@@ -311,7 +333,7 @@ function GalleryOrder({
       </div>
     </div>
   ) : (
-    <OrderEditor images={query.data} universityId={universityId} close={close} />
+    <OrderEditor images={query.data} universityId={universityId} close={close} onDraftOrder={onDraftOrder} />
   );
 }
 
@@ -321,17 +343,23 @@ function SectionPanel<K extends UniversitySection>({
   pendingItems = [],
   onDraftSave,
   onDiscardDraft,
+  onQueueGalleryDetach,
+  onQueueGalleryOrder,
+  validationMessage,
 }: {
   section: K;
   universityId?: string;
   pendingItems?: PendingUniversitySection[];
-  onDraftSave?: (section: K, values: ManagementValues, image?: File) => void;
+  onDraftSave?: (section: K, draftId: string, values: ManagementValues, image: File | undefined, record: SectionRecords[K] | undefined) => void;
   onDiscardDraft?: (id: string) => void;
+  onQueueGalleryDetach?: (id: string) => void;
+  onQueueGalleryOrder?: (orderedIds: string[]) => void;
+  validationMessage?: string;
 }) {
   const [params, setParams] = useState<ManagementListParams>({ page: 1, limit: 12 });
   const [editor, setEditor] = useState<SectionRecords[K] | "new" | undefined>("new");
+  const [editorVersion, setEditorVersion] = useState(0);
   const [ordering, setOrdering] = useState(false);
-  const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const list = useUniversitySection(section, universityId ?? "", params, Boolean(universityId));
   const action = useGalleryAction(universityId ?? "00000000-0000-0000-0000-000000000000");
@@ -400,17 +428,18 @@ function SectionPanel<K extends UniversitySection>({
 
       {editor ? (
         <SectionEditor
-          key={editor === "new" ? "new" : editor.id}
+          key={editor === "new" ? `new-${editorVersion}` : editor.id}
           section={section}
           universityId={universityId}
           record={editor === "new" ? undefined : editor}
           close={close}
-          onDraftSave={editor === "new" && onDraftSave ? (values, image) => onDraftSave(section, values, image) : undefined}
+          onDraftSave={onDraftSave ? (draftId, values, image, record) => onDraftSave(section, draftId, values, image, record) : undefined}
+          validationMessage={validationMessage}
         />
       ) : null}
 
       {ordering && universityId ? (
-        <GalleryOrder universityId={universityId} close={() => setOrdering(false)} />
+        <GalleryOrder universityId={universityId} close={() => setOrdering(false)} onDraftOrder={onQueueGalleryOrder} />
       ) : null}
 
       {universityId ? <>
@@ -701,23 +730,10 @@ function SectionPanel<K extends UniversitySection>({
                       type="button"
                       className={`${buttonClass} border-red-200 text-red-700 hover:bg-red-50`}
                       disabled={action.isPending || Boolean(editor) || ordering}
-                      onClick={async () => {
-                        if (
-                          !window.confirm(
-                            "فصل الصورة عن معرض الجامعة فقط؟ لن يُحذف ملف Cloudinary أو غلاف الجامعة.",
-                          )
-                        )
-                          return;
-                        try {
-                          await action.mutateAsync({ detach: item.id });
-                          setNotice("تم فصل الصورة عن المعرض.");
-                        } catch {
-                          setError("تعذّر فصل الصورة. لم تتغير القائمة.");
-                        }
-                      }}
+                      onClick={() => onQueueGalleryDetach?.(item.id)}
                     >
                       <TrashIcon className="size-3.5" />
-                      <span>فصل من المعرض</span>
+                      <span>إزالة عند الحفظ</span>
                     </button>
                   ) : null}
                 </div>
@@ -738,19 +754,13 @@ function SectionPanel<K extends UniversitySection>({
         </div>
       ) : null}
 
-      {error ? (
-        <p role="alert" className="text-xs font-medium text-red-700">
-          {error}
-        </p>
-      ) : null}
-
       <PageControls data={list.data} change={(page) => setParams((old) => ({ ...old, page }))} />
       </> : null}
 
-      {pendingItems.length ? (
+      {pendingItems.filter((item) => !item.operation).length ? (
         <div className="space-y-2 rounded-xl border border-dashed border-[var(--gold)]/60 bg-[var(--gold-soft)]/20 p-3">
-          <p className="text-xs font-bold text-[var(--navy)]">إضافات ستُحفظ مع الجامعة</p>
-          {pendingItems.map((item, index) => (
+          <p className="text-xs font-bold text-[var(--navy)]">تعديلات بانتظار الحفظ النهائي</p>
+          {pendingItems.filter((item) => !item.operation).map((item, index) => (
             <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)]">
               <span>{section === "programs" ? item.values.nameAr : section === "admission-requirements" ? item.values.contentAr : item.values.altAr || `صورة ${index + 1}`}</span>
               <button type="button" onClick={() => onDiscardDraft?.(item.id)} className="text-xs font-semibold text-red-700 hover:underline">إزالة</button>
@@ -759,20 +769,19 @@ function SectionPanel<K extends UniversitySection>({
         </div>
       ) : null}
 
-      {!editor ? (
-        <button
-          type="button"
-          className={primaryButtonClass}
-          disabled={ordering}
-          onClick={() => {
-            setNotice("");
-            setEditor("new");
-          }}
-        >
-          <PlusIcon className="size-4" />
-          <span>{addLabels[section]}</span>
-        </button>
-      ) : null}
+      <button
+        type="button"
+        className={primaryButtonClass}
+        disabled={ordering}
+        onClick={() => {
+          setNotice("");
+          setEditor("new");
+          setEditorVersion((current) => current + 1);
+        }}
+      >
+        <PlusIcon className="size-4" />
+        <span>{addLabels[section]}</span>
+      </button>
     </section>
   );
 }
@@ -782,17 +791,48 @@ export function UniversityWorkspace({ id }: { id?: string }) {
   const detail = useContentDetail("universities", id);
   const university = detail.data as University | undefined;
   const [drafts, setDrafts] = useState<PendingUniversitySection[]>([]);
+  const [validationErrors, setValidationErrors] = useState<Partial<Record<UniversitySection, string>>>({});
   const programSave = useUniversitySave("programs", id ?? "00000000-0000-0000-0000-000000000000");
   const requirementSave = useUniversitySave("admission-requirements", id ?? "00000000-0000-0000-0000-000000000000");
   const gallerySave = useUniversitySave("gallery", id ?? "00000000-0000-0000-0000-000000000000");
+  const galleryAction = useGalleryAction(id ?? "00000000-0000-0000-0000-000000000000");
   const imageUploads = usePendingImageUploads("universities");
 
   const coordinator = useMemo<UniversityRelatedSaveCoordinator>(() => ({
     hasPendingChanges: drafts.length > 0,
-    save: async (universityId) => {
+    validate: (parentStatus) => {
+      const nextErrors: Partial<Record<UniversitySection, string>> = {};
+      let firstInvalidSection: UniversitySection | undefined;
       for (const draft of drafts) {
+        if (draft.operation) continue;
+        if (isUntouchedSectionDraft(draft.section, draft.values, draft.image)) continue;
+        if (draft.section === "gallery" && !draft.image && !draft.values.imageUrl?.trim()) {
+          nextErrors[draft.section] = sectionValidationMessages[draft.section];
+          firstInvalidSection ??= draft.section;
+          continue;
+        }
+        const values = draft.record ? draft.values : { ...draft.values, status: parentStatus };
         try {
-          let values = draft.values;
+          if (draft.section !== "gallery") sectionPayload(draft.section, values, draft.record as never);
+        } catch (error) {
+          if (draft.record && isNoChangesError(error)) continue;
+          nextErrors[draft.section] = sectionValidationMessages[draft.section];
+          firstInvalidSection ??= draft.section;
+        }
+      }
+      setValidationErrors(nextErrors);
+      if (firstInvalidSection) {
+        throw new UniversityRelatedValidationError(sectionAnchors[firstInvalidSection]);
+      }
+    },
+    save: async (universityId, parentStatus) => {
+      for (const draft of drafts.filter((item) => !item.operation)) {
+        if (isUntouchedSectionDraft(draft.section, draft.values, draft.image)) {
+          setDrafts((current) => current.filter((item) => item.id !== draft.id));
+          continue;
+        }
+        try {
+          let values = draft.record ? draft.values : { ...draft.values, status: parentStatus };
           if (draft.section === "gallery" && draft.image) {
             const uploaded = await imageUploads.uploadPending(
               values as Record<string, unknown>,
@@ -804,21 +844,79 @@ export function UniversityWorkspace({ id }: { id?: string }) {
             );
             values = uploaded as ManagementValues;
           }
-          const input = sectionPayload(draft.section, values) as never;
-          if (draft.section === "programs") await programSave.mutateAsync({ input, universityId });
-          else if (draft.section === "admission-requirements") await requirementSave.mutateAsync({ input, universityId });
-          else await gallerySave.mutateAsync({ input, universityId });
+          let input: never;
+          try {
+            input = sectionPayload(draft.section, values, draft.record as never) as never;
+          } catch (error) {
+            if (draft.record && isNoChangesError(error)) {
+              setDrafts((current) => current.filter((item) => item.id !== draft.id));
+              continue;
+            }
+            throw error;
+          }
+          if (draft.section === "programs") await programSave.mutateAsync({ input, universityId, id: draft.record?.id });
+          else if (draft.section === "admission-requirements") await requirementSave.mutateAsync({ input, universityId, id: draft.record?.id });
+          else await gallerySave.mutateAsync({ input, universityId, id: draft.record?.id });
           setDrafts((current) => current.filter((item) => item.id !== draft.id));
         } catch (error) {
           if (error instanceof PendingImageUploadError) throw new UniversityRelatedSaveError(sectionAnchors[draft.section]);
           throw new UniversityRelatedSaveError(sectionAnchors[draft.section]);
         }
       }
+      for (const draft of drafts.filter((item) => item.operation === "detach")) {
+        try {
+          await galleryAction.mutateAsync({ detach: draft.id.replace("detach-", "") });
+          setDrafts((current) => current.filter((item) => item.id !== draft.id));
+        } catch {
+          throw new UniversityRelatedSaveError("university-gallery");
+        }
+      }
+      for (const draft of drafts.filter((item) => item.operation === "reorder")) {
+        try {
+          const detachedIds = new Set(
+            drafts
+              .filter((item) => item.operation === "detach")
+              .map((item) => item.id.replace("detach-", "")),
+          );
+          await galleryAction.mutateAsync({ orderedIds: (draft.orderedIds ?? []).filter((imageId) => !detachedIds.has(imageId)) });
+          setDrafts((current) => current.filter((item) => item.id !== draft.id));
+        } catch {
+          throw new UniversityRelatedSaveError("university-gallery");
+        }
+      }
     },
-  }), [drafts, gallerySave, imageUploads, programSave, requirementSave]);
+  }), [drafts, galleryAction, gallerySave, imageUploads, programSave, requirementSave]);
 
-  const addDraft = (section: UniversitySection, values: ManagementValues, image?: File) => {
-    setDrafts((current) => [...current, { id: crypto.randomUUID(), section, values: { ...values }, image }]);
+  const addDraft = (
+    section: UniversitySection,
+    draftId: string,
+    values: ManagementValues,
+    image: File | undefined,
+    record: SectionRecords[UniversitySection] | undefined,
+  ) => {
+    setValidationErrors((current) => {
+      if (!current[section]) return current;
+      const next = { ...current };
+      delete next[section];
+      return next;
+    });
+    setDrafts((current) => {
+      const draft = { id: draftId, section, values: { ...values }, image, record };
+      const index = current.findIndex((item) => item.id === draftId);
+      return index < 0 ? [...current, draft] : current.map((item, itemIndex) => itemIndex === index ? draft : item);
+    });
+  };
+  const queueGalleryDetach = (galleryId: string) => {
+    setDrafts((current) => current.some((item) => item.id === `detach-${galleryId}`) ? current : [
+      ...current,
+      { id: `detach-${galleryId}`, section: "gallery", values: {}, operation: "detach" },
+    ]);
+  };
+  const queueGalleryOrder = (orderedIds: string[]) => {
+    setDrafts((current) => [
+      ...current.filter((item) => item.id !== "gallery-order"),
+      { id: "gallery-order", section: "gallery", values: {}, operation: "reorder", orderedIds },
+    ]);
   };
   const relatedSections = access.mockEnabled ? null : (
     <div className="space-y-8">
@@ -830,6 +928,9 @@ export function UniversityWorkspace({ id }: { id?: string }) {
           pendingItems={drafts.filter((item) => item.section === section)}
           onDraftSave={addDraft}
           onDiscardDraft={(draftId) => setDrafts((current) => current.filter((item) => item.id !== draftId))}
+          onQueueGalleryDetach={section === "gallery" ? queueGalleryDetach : undefined}
+          onQueueGalleryOrder={section === "gallery" ? queueGalleryOrder : undefined}
+          validationMessage={validationErrors[section]}
         />
       ))}
     </div>

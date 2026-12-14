@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { ManagementPage, DirectoryKind } from "@/lib/api-client/university-management";
+import type { ManagementPage, DirectoryKind, DirectoryRecords } from "@/lib/api-client/university-management";
 import { useDirectoryList } from "@/hook/queries/use-university-management";
 import { useAdminAccess } from "@/providers/admin-access-provider";
 import { uuidSchema } from "@/lib/university-schemas";
@@ -49,6 +49,7 @@ export function DirectorySelector({
   countryId,
   label,
   selectedLabel,
+  onSelected,
   disabled,
 }: {
   kind: DirectoryKind;
@@ -57,6 +58,7 @@ export function DirectorySelector({
   countryId?: string;
   label: string;
   selectedLabel?: string;
+  onSelected?: (item: DirectoryRecords[DirectoryKind] | undefined) => void;
   disabled?: boolean;
 }) {
   const access = useAdminAccess();
@@ -96,7 +98,10 @@ export function DirectorySelector({
     <SearchableSelect
       label={label}
       value={value}
-      onChange={onChange}
+      onChange={(next) => {
+        onChange(next);
+        onSelected?.(items.find((item) => item.id === next));
+      }}
       options={options}
       placeholder={kind === "cities" && !countryId ? "اختر الدولة أولًا" : "بلا اختيار"}
       clearLabel="بلا اختيار"

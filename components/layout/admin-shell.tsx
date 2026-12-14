@@ -224,6 +224,7 @@ export function AdminShell({
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [profileDialogOpen, setProfileDialogOpen] = useState(false);
+  const [profileSavePending, setProfileSavePending] = useState(false);
 
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -292,7 +293,7 @@ export function AdminShell({
 
   /** React state is the only source of truth; the effect above synchronizes the native dialog. */
   function closeProfileDialog() {
-    setProfileDialogOpen(false);
+    if (!profileSavePending) setProfileDialogOpen(false);
   }
 
   const roleLabel = getRoleLabel(user.role);
@@ -498,6 +499,9 @@ export function AdminShell({
           closeProfileDialog();
         }}
         onClose={() => setProfileDialogOpen(false)}
+        onMouseDown={(event) => {
+          if (event.target === event.currentTarget) closeProfileDialog();
+        }}
         className="m-auto open:flex max-h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-1rem)] w-[calc(100%-1rem)] max-w-md flex-col overflow-hidden rounded-2xl border border-[var(--line)] bg-white p-0 text-[var(--foreground)] shadow-2xl backdrop:bg-slate-950/45 sm:w-[calc(100%-2rem)]"
       >
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--line)] bg-white px-4 py-3.5 sm:px-6 sm:py-4">
@@ -523,7 +527,11 @@ export function AdminShell({
           </button>
         </div>
 
-        <ProfileNameForm user={user} onClose={closeProfileDialog} />
+        <ProfileNameForm
+          user={user}
+          onClose={closeProfileDialog}
+          onPendingChange={setProfileSavePending}
+        />
       </dialog>
     </div>
   );

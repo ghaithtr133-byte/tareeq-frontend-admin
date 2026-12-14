@@ -25,13 +25,14 @@ export interface ContentImageCardProps {
   manualUrlAvailable?: boolean;
   manualUrlPlaceholder?: string;
   canClear?: boolean;
+  /** Clears an already persisted image locally; the parent decides PATCH semantics. */
+  onRemoveSavedImage?: () => void;
   disabled?: boolean;
   selectedFile?: File;
   onFileChange?: (file?: File) => void;
   uploadProgress?: number;
   uploadError?: string;
   uploading?: boolean;
-  onUrlChange: (nextUrl: string) => void;
   urlInputProps: UseFormRegisterReturn;
   altInputProps: UseFormRegisterReturn;
 }
@@ -54,13 +55,13 @@ export function ContentImageCard({
   altError,
   altPlaceholder,
   canClear = false,
+  onRemoveSavedImage,
   disabled = false,
   selectedFile,
   onFileChange,
   uploadProgress = 0,
   uploadError,
   uploading = false,
-  onUrlChange,
   urlInputProps,
   altInputProps,
 }: ContentImageCardProps) {
@@ -111,7 +112,7 @@ export function ContentImageCard({
   }
 
   function clearSavedImage() {
-    if (!pickerDisabled && canClear) onUrlChange("");
+    if (!pickerDisabled && canClear) onRemoveSavedImage?.();
   }
 
   return (
