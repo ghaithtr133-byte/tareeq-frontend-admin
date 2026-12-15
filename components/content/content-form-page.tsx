@@ -726,13 +726,13 @@ export function ContentFormPage({
       if (error instanceof PendingImageUploadError) return;
       if (error instanceof StaleContentSessionError) return;
       if (error instanceof UniversityRelatedValidationError) {
-        setSubmitError("راجع الحقول غير المكتملة في القسم المرتبط قبل حفظ الجامعة.");
-        focusFirstInvalidField([error.sectionId]);
+        setSubmitError(undefined);
+        focusFirstInvalidField([error.fieldId ?? error.sectionId]);
         return;
       }
       if (error instanceof UniversityRelatedSaveError) {
-        setSubmitError("تم حفظ الجامعة، لكن تعذّر حفظ أحد الأقسام المرتبطة. لم تُفقد التغييرات المتبقية.");
-        focusFirstInvalidField([error.sectionId]);
+        setSubmitError(error.fieldId ? undefined : "تم حفظ الجامعة، لكن تعذّر حفظ أحد الأقسام المرتبطة. لم تُفقد التغييرات المتبقية.");
+        focusFirstInvalidField([error.fieldId ?? error.sectionId]);
         return;
       }
       const publicationRequirementsNotMet = getApiErrorCode(error) === "PUBLICATION_REQUIREMENTS_NOT_MET";

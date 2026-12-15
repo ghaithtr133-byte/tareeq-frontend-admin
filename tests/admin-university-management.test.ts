@@ -7,7 +7,7 @@ import { contentApi, type University } from "@/lib/api-client/content";
 import { directoryApi, loadGalleryOrder, managementParams, universitySectionApi } from "@/lib/api-client/university-management";
 import { studyLanguageCatalogApi } from "@/lib/api-client/study-languages";
 import { uploadImage, validateImageFile } from "@/lib/api-client/images";
-import { normalizeApiError, getApiFieldErrors } from "@/lib/api-client/error";
+import { normalizeApiError, getApiErrorCode, getApiFieldErrors } from "@/lib/api-client/error";
 import { queryKeys } from "@/lib/api-client/query-keys";
 import { invalidateUniversitySection } from "@/hook/mutations/use-university-management";
 import { galleryOrderSchema, programCreateSchema, requirementCreateSchema, requirementPatchSchema, tuitionInputSchema } from "@/lib/university-schemas";
@@ -60,6 +60,73 @@ test("program duration pairing and tuition yearly upsert never flatten response 
   for (const amount of ["-1", "01", "1.234", "10000000000"]) assert.equal(tuitionInputSchema.safeParse({ amount, currency: "USD", billingPeriod: "YEAR", academicYear: "2026/2027" }).success, false);
   assert.equal(programCreateSchema.safeParse({ ...program, durationValue: 4 }).success, false);
 });
+test("program persistence uses POST only for local records, PATCH for persisted records, and never retries a conflict", async () => {
+  const old = apiClient.defaults.adapter;
+  const calls: { method?: string; url?: string }[] = [];
+  const input = { academicMajorId: majorId, nameAr: "برنامج اختبار", studyLevel: "BACHELORS" as const, languages: ["FRENCH"], officialSourceUrl: "https://example.invalid/source" };
+  apiClient.defaults.adapter = async (config) => {
+    calls.push({ method: config.method, url: config.url });
+    return { config, headers: {}, status: 200, statusText: "OK", data: { success: true, data: { ...program, ...input } } };
+  };
+  try {
+    await universitySectionApi.save("programs", universityId, input);
+    await universitySectionApi.save("programs", universityId, { nameAr: "برنامج محدث" }, recordId);
+    assert.deepEqual(calls, [
+      { method: "post", url: `/admin/universities/${universityId}/programs` },
+      { method: "patch", url: `/admin/university-programs/${recordId}` },
+    ]);
+
+    let conflictCalls = 0;
+    apiClient.defaults.adapter = async () => {
+      conflictCalls += 1;
+      throw new AxiosError("Conflict", "ERR_BAD_REQUEST", undefined, undefined, {
+        status: 409,
+        statusText: "Conflict",
+        headers: {},
+        config: {} as never,
+        data: { success: false, error: { code: "DIRECTORY_SLUG_OR_PROGRAM_CONFLICT", message: "Conflict", details: {} } },
+      });
+    };
+    await assert.rejects(
+      universitySectionApi.save("programs", universityId, input),
+      (error) => getApiErrorCode(error) === "DIRECTORY_SLUG_OR_PROGRAM_CONFLICT",
+    );
+    assert.equal(conflictCalls, 1);
+  } finally {
+    apiClient.defaults.adapter = old;
+  }
+});
+test("program list accepts the deployed nullable fields in a successful response", async () => {
+  const old = apiClient.defaults.adapter;
+  const nullableProgram = {
+    ...program,
+    verifiedAt: null,
+    nameEn: null,
+    facultyNameAr: null,
+    facultyNameEn: null,
+    durationValue: null,
+    durationUnit: null,
+    tuition: null,
+    tuitionFees: [null],
+  };
+  apiClient.defaults.adapter = async (config) => ({
+    config,
+    headers: {},
+    status: 200,
+    statusText: "OK",
+    data: {
+      success: true,
+      data: { items: [nullableProgram], pagination: { page: 1, limit: 12, total: 1, totalPages: 1 } },
+    },
+  });
+  try {
+    const result = await universitySectionApi.list("programs", universityId, { page: 1, limit: 12 });
+    assert.equal(result.pagination.total, 1);
+    assert.deepEqual(result.items[0], nullableProgram);
+  } finally {
+    apiClient.defaults.adapter = old;
+  }
+});
 test("admission scopes remain immutable on PATCH while general admission is supported", () => {
   assert.equal(requirementPatchSchema.safeParse({ scope: "PROGRAM", contentAr: "قبول" }).success, false);
   for (const input of [{ scope: "STUDY_LEVEL", contentAr: "قبول" }, { scope: "UNIVERSITY", studyLevel: "PHD", contentAr: "قبول" }, { scope: "PROGRAM", programId: recordId, studyLevel: "PHD", contentAr: "قبول" }, { scope: "STUDY_LEVEL", studyLevel: null, contentAr: "قبول" }]) assert.equal(requirementCreateSchema.safeParse(input).success, false);
@@ -67,7 +134,15 @@ test("admission scopes remain immutable on PATCH while general admission is supp
   assert.equal(requirementCreateSchema.safeParse({ scope: "PROGRAM", programId: recordId, contentAr: "قبول" }).success, true);
   const values = sectionValues("admission-requirements", requirement);
   assert.deepEqual(sectionPayload("admission-requirements", { ...values, contentEn: "Requirements" }, requirement), { contentEn: "Requirements" });
-  assert.deepEqual(sectionPayload("admission-requirements", { ...values, status: "PUBLISHED" }, requirement), { status: "PUBLISHED" });
+  assert.deepEqual(sectionPayload("admission-requirements", { ...values, contentAr: "شروط محدثة" }, requirement), { contentAr: "شروط محدثة" });
+  assert.deepEqual(
+    sectionPayload("admission-requirements", { ...sectionValues("admission-requirements"), contentAr: "قبول عام" }),
+    { scope: "UNIVERSITY", contentAr: "قبول عام" },
+  );
+  assert.equal(
+    isUntouchedSectionDraft("admission-requirements", { ...sectionValues("admission-requirements"), officialSourceUrl: "https://example.invalid", verifiedAt: "2026-01-01T00:00" }),
+    true,
+  );
   assert.equal(requirementCreateSchema.safeParse({ contentAr: "قبول عام" }).success, true);
   assert.equal(requirementCreateSchema.safeParse({ scope: "UNIVERSITY", contentAr: "قبول", status: "PUBLISHED", officialSourceUrl: "https://example.invalid", verifiedAt: dates.createdAt }).success, true);
 });

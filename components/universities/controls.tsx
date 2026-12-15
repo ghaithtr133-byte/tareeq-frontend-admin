@@ -51,6 +51,8 @@ export function DirectorySelector({
   selectedLabel,
   onSelected,
   disabled,
+  id,
+  error,
 }: {
   kind: DirectoryKind;
   value: string;
@@ -60,6 +62,8 @@ export function DirectorySelector({
   selectedLabel?: string;
   onSelected?: (item: DirectoryRecords[DirectoryKind] | undefined) => void;
   disabled?: boolean;
+  id?: string;
+  error?: string;
 }) {
   const access = useAdminAccess();
   const [search, setSearch] = useState("");
@@ -96,6 +100,7 @@ export function DirectorySelector({
 
   return (
     <SearchableSelect
+      id={id}
       label={label}
       value={value}
       onChange={(next) => {
@@ -107,6 +112,7 @@ export function DirectorySelector({
       clearLabel="بلا اختيار"
       searchPlaceholder={kind === "cities" ? "ابحث باسم المدينة..." : "ابحث باسم التخصص..."}
       disabled={disabled || (kind === "cities" && !countryId)}
+      error={error}
       searchValue={search}
       onSearchChange={(q) => {
         setSearch(q);

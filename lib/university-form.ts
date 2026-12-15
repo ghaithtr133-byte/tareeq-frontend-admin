@@ -38,7 +38,7 @@ export function isUntouchedSectionDraft(section: UniversitySection, values: Mana
       !values.officialSourceUrl?.trim() && !values.verifiedAt && !hasTuitionInput(values);
   }
   if (section === "admission-requirements") {
-    return !values.contentAr?.trim() && !values.contentEn?.trim() && !values.officialSourceUrl?.trim() && !values.verifiedAt;
+    return !values.contentAr?.trim() && !values.contentEn?.trim();
   }
   return !image && !values.imageUrl?.trim() && !values.altAr?.trim() && !values.altEn?.trim();
 }
@@ -50,10 +50,11 @@ export function sectionPayload(section: UniversitySection, values: ManagementVal
     ...(hasTuitionInput(values) ? { tuition: { amount: values.amount, currency: values.currency, billingPeriod: values.billingPeriod, academicYear: values.academicYear } } : {}),
   };
   else if (section === "admission-requirements") {
-    input = { contentAr: values.contentAr?.trim(), contentEn: nullable("contentEn"), status: values.status, officialSourceUrl: nullable("officialSourceUrl"), verifiedAt: isoFormDate(values.verifiedAt) };
+    input = { contentAr: values.contentAr?.trim() };
+    if (values.contentEn?.trim()) input.contentEn = values.contentEn.trim();
     if (!record) Object.assign(input, {
       scope: values.scope || "UNIVERSITY",
-      studyLevel: values.scope === "STUDY_LEVEL" ? nullable("studyLevel") : null,
+      ...(values.scope === "STUDY_LEVEL" ? { studyLevel: nullable("studyLevel") } : {}),
       ...(values.scope === "PROGRAM" ? { programId: values.programId } : {}),
     });
   } else input = { imageUrl: values.imageUrl?.trim(), altAr: nullable("altAr"), altEn: nullable("altEn"), status: values.status };

@@ -18,7 +18,7 @@ export type DirectoryRecords = { "academic-majors": AcademicMajor; cities: City 
 export type DirectoryInputs = { "academic-majors": MajorInput; cities: CityInput };
 const recordFields = { id: uuidSchema, universityId: uuidSchema, status: z.enum(publicationStates), publishedAt: isoDateSchema.nullable(), ...timestamps };
 const sectionSchemas = {
-  programs: z.object({ ...recordFields, nameAr: z.string().nullable(), nameEn: z.string().nullable(), facultyNameAr: z.string().nullable(), facultyNameEn: z.string().nullable(), durationValue: z.number().int().nullable(), durationUnit: z.enum(["MONTHS", "YEARS"]).nullable(), academicMajorId: uuidSchema, academicMajor: majorSummary, studyLevel: z.enum(programStudyLevels), languages: z.array(teachingLanguageCodeSchema), officialSourceUrl: z.string(), verifiedAt: isoDateSchema,
+  programs: z.object({ ...recordFields, nameAr: z.string().nullable(), nameEn: z.string().nullable(), facultyNameAr: z.string().nullable(), facultyNameEn: z.string().nullable(), durationValue: z.number().int().nullable(), durationUnit: z.enum(["MONTHS", "YEARS"]).nullable(), academicMajorId: uuidSchema, academicMajor: majorSummary, studyLevel: z.enum(programStudyLevels), languages: z.array(teachingLanguageCodeSchema), officialSourceUrl: z.string(), verifiedAt: isoDateSchema.nullable(),
     // Both current tuition and history items reference the published nullable schema.
     tuition: tuitionRecordSchema.nullable(), tuitionFees: z.array(tuitionRecordSchema.nullable()),
   }),

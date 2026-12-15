@@ -19,6 +19,7 @@ import {
 } from "@/lib/content-labels";
 import type { StudyLanguage } from "@/lib/api-client/study-languages";
 import { sectionPayload, sectionValues, type ManagementValues } from "@/lib/university-form";
+import { focusFirstInvalidField } from "@/lib/form-error-navigation";
 import { ImageUpload } from "@/components/media/image-upload";
 import { ChevronDownIcon, CloseIcon, SearchIcon, Settings2Icon } from "@/components/ui/admin-icons";
 import { StudyLanguagesModal } from "@/components/universities/study-languages-modal";
@@ -117,7 +118,7 @@ export function SectionEditor<K extends UniversitySection>({
   record,
   close,
   onDraftSave,
-  validationMessage,
+  fieldErrors,
   initialValues,
   initialDraftId,
 }: {
@@ -126,7 +127,7 @@ export function SectionEditor<K extends UniversitySection>({
   record?: SectionRecords[K];
   close: (outcome?: "saved" | "queued") => void;
   onDraftSave?: (draftId: string, values: ManagementValues, image: File | undefined, record: SectionRecords[K] | undefined) => void;
-  validationMessage?: string;
+  fieldErrors?: Record<string, string>;
   initialValues?: ManagementValues;
   initialDraftId?: string;
 }) {
@@ -142,11 +143,29 @@ export function SectionEditor<K extends UniversitySection>({
   const generatedProgramNameRef = useRef<string | undefined>(undefined);
   const queueDraft = (next: ManagementValues, image = pendingImage) =>
     onDraftSave?.(draftId.current, next, image, record);
+  useEffect(() => {
+    if (fieldErrors) setErrors(fieldErrors);
+  }, [fieldErrors]);
+
+  useEffect(() => {
+    const firstField = fieldErrors && Object.keys(fieldErrors)[0];
+    if (firstField) focusFirstInvalidField([`phase2-${firstField}`]);
+  }, [fieldErrors, initialDraftId]);
+
   const set = (name: string, value: string) => {
     if (name === "nameAr" && value !== generatedProgramNameRef.current) {
       generatedProgramNameRef.current = undefined;
     }
     const next = { ...values, [name]: value };
+    setErrors((current) => {
+      const fieldsToClear = name === "academicMajorId" || name === "studyLevel"
+        ? [name, "academicMajorId"]
+        : [name];
+      if (!fieldsToClear.some((field) => current[field])) return current;
+      const remaining = { ...current };
+      for (const field of fieldsToClear) delete remaining[field];
+      return remaining;
+    });
     setValues(next);
     queueDraft(next);
   };
@@ -173,7 +192,7 @@ export function SectionEditor<K extends UniversitySection>({
             id={`phase2-${name}`}
             aria-invalid={Boolean(errors[name])}
             rows={5}
-            className={inputClass}
+            className={`${inputClass} ${errors[name] ? "border-red-600 focus:border-red-600" : ""}`}
             maxLength={maxLength}
             value={values[name] ?? ""}
             onChange={(e) => set(name, e.target.value)}
@@ -194,7 +213,7 @@ export function SectionEditor<K extends UniversitySection>({
             maxLength={maxLength}
             min={type === "number" ? 1 : undefined}
             max={type === "number" ? 240 : undefined}
-            className={inputClass}
+            className={`${inputClass} ${errors[name] ? "border-red-600 focus:border-red-600" : ""}`}
             value={values[name] ?? ""}
             onChange={(e) => set(name, e.target.value)}
           />
@@ -218,7 +237,9 @@ export function SectionEditor<K extends UniversitySection>({
       <div className="relative">
         <select
           aria-label={label}
-          className={selectClass}
+          id={`phase2-${name}`}
+          aria-invalid={Boolean(errors[name])}
+          className={`${selectClass} ${errors[name] ? "border-red-600 focus:border-red-600" : ""}`}
           value={values[name] ?? ""}
           onChange={(e) => set(name, e.target.value)}
         >
@@ -342,12 +363,6 @@ export function SectionEditor<K extends UniversitySection>({
         </p>
       ) : null}
 
-      {validationMessage ? (
-        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-medium text-red-700">
-          {validationMessage}
-        </p>
-      ) : null}
-
       <fieldset disabled={save.isPending} className="space-y-5">
         {section === "programs" ? (
           <>
@@ -366,6 +381,8 @@ export function SectionEditor<K extends UniversitySection>({
                   <DirectorySelector
                     kind="academic-majors"
                     value={values.academicMajorId ?? ""}
+                    id="phase2-academicMajorId"
+                    error={errors.academicMajorId}
                     label="التخصص الأكاديمي *"
                     selectedLabel={
                       record && "academicMajor" in record ? record.academicMajor.nameAr : undefined
@@ -384,11 +401,6 @@ export function SectionEditor<K extends UniversitySection>({
                       queueDraft(next);
                     }}
                   />
-                  {errors.academicMajorId ? (
-                    <p role="alert" className="mt-1 text-xs font-medium text-red-700">
-                      {errors.academicMajorId}
-                    </p>
-                  ) : null}
                 </div>
 
                 {field("nameAr", "اسم البرنامج بالعربية *", "text", 300)}
@@ -401,8 +413,8 @@ export function SectionEditor<K extends UniversitySection>({
                 <div>
                   <FormField label="مدة الدراسة">
                     <div className="flex" dir="ltr">
-                      <input type="number" min={1} max={240} value={values.durationValue ?? ""} onChange={(event) => set("durationValue", event.target.value)} aria-label="قيمة مدة الدراسة" className="min-h-10 min-w-0 flex-1 rounded-l-lg border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] focus:border-[var(--gold)] focus:outline-none" />
-                      <select value={values.durationUnit ?? ""} onChange={(event) => set("durationUnit", event.target.value)} aria-label="وحدة مدة الدراسة" className="min-h-10 shrink-0 rounded-r-lg border border-l-0 border-[var(--line)] bg-[var(--surface-subtle)] px-2.5 text-sm text-[var(--navy)] focus:border-[var(--gold)] focus:outline-none">
+                      <input id="phase2-durationValue" aria-invalid={Boolean(errors.durationValue)} type="number" min={1} max={240} value={values.durationValue ?? ""} onChange={(event) => set("durationValue", event.target.value)} aria-label="قيمة مدة الدراسة" className={`min-h-10 min-w-0 flex-1 rounded-l-lg border bg-white px-3 py-2 text-sm text-[var(--navy)] focus:outline-none ${errors.durationValue ? "border-red-600 focus:border-red-600" : "border-[var(--line)] focus:border-[var(--gold)]"}`} />
+                      <select id="phase2-durationUnit" aria-invalid={Boolean(errors.durationUnit)} value={values.durationUnit ?? ""} onChange={(event) => set("durationUnit", event.target.value)} aria-label="وحدة مدة الدراسة" className={`min-h-10 shrink-0 rounded-r-lg border border-l-0 bg-[var(--surface-subtle)] px-2.5 text-sm text-[var(--navy)] focus:outline-none ${errors.durationUnit ? "border-red-600 focus:border-red-600" : "border-[var(--line)] focus:border-[var(--gold)]"}`}>
                         <option value="">الوحدة</option>
                         {(["MONTHS", "YEARS"] as const).map((unit) => <option key={unit} value={unit}>{durationUnitLabels[unit]}</option>)}
                       </select>
@@ -412,7 +424,7 @@ export function SectionEditor<K extends UniversitySection>({
                 </div>
 
                 <div className="md:col-span-2">
-                  <div className="flex w-full max-w-xl flex-wrap items-end gap-2"><div className="min-w-0 flex-1"><StudyLanguageMultiSelect value={values.languages ?? ""} options={languageOptions} onChange={(next) => set("languages", next)} disabled={studyLanguageCatalog.isFetching} error={errors.languages} /></div><button type="button" onClick={() => setLanguageManagerOpen(true)} className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 text-xs font-semibold text-[var(--navy)] hover:bg-slate-50"><Settings2Icon className="size-3.5" />إدارة لغات الدراسة</button></div>
+                  <div className="flex w-full max-w-xl flex-wrap items-end gap-2"><div id="phase2-languages" tabIndex={-1} className="min-w-0 flex-1"><StudyLanguageMultiSelect value={values.languages ?? ""} options={languageOptions} onChange={(next) => set("languages", next)} disabled={studyLanguageCatalog.isFetching} error={errors.languages} /></div><button type="button" onClick={() => setLanguageManagerOpen(true)} className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 text-xs font-semibold text-[var(--navy)] hover:bg-slate-50"><Settings2Icon className="size-3.5" />إدارة لغات الدراسة</button></div>
                   {studyLanguageCatalog.isError ? <p className="mt-1.5 text-[11px] text-red-700">تعذّر تحميل كتالوج اللغات. تبقى اللغات المحفوظة قابلة للعرض حتى إعادة المحاولة.</p> : null}
                 </div>
               </div>
@@ -422,8 +434,8 @@ export function SectionEditor<K extends UniversitySection>({
               <div>
                 <FormField label="الرسوم الدراسية">
                   <div className="flex" dir="ltr">
-                    <input type="text" inputMode="decimal" value={values.amount ?? ""} onChange={(event) => set("amount", event.target.value)} aria-label="مبلغ الرسوم الدراسية" className="min-h-10 min-w-0 flex-1 rounded-l-lg border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] focus:border-[var(--gold)] focus:outline-none" />
-                    <select dir="ltr" value={values.currency ?? "USD"} onChange={(event) => set("currency", event.target.value)} aria-label="عملة الرسوم الدراسية" className="min-h-10 w-20 shrink-0 rounded-r-lg border border-l-0 border-[var(--line)] bg-[var(--surface-subtle)] px-2 text-center text-sm text-[var(--navy)] focus:border-[var(--gold)] focus:outline-none">
+                    <input id="phase2-amount" aria-invalid={Boolean(errors.amount)} type="text" inputMode="decimal" value={values.amount ?? ""} onChange={(event) => set("amount", event.target.value)} aria-label="مبلغ الرسوم الدراسية" className={`min-h-10 min-w-0 flex-1 rounded-l-lg border bg-white px-3 py-2 text-sm text-[var(--navy)] focus:outline-none ${errors.amount ? "border-red-600 focus:border-red-600" : "border-[var(--line)] focus:border-[var(--gold)]"}`} />
+                    <select id="phase2-currency" aria-invalid={Boolean(errors.currency)} dir="ltr" value={values.currency ?? "USD"} onChange={(event) => set("currency", event.target.value)} aria-label="عملة الرسوم الدراسية" className={`min-h-10 w-20 shrink-0 rounded-r-lg border border-l-0 bg-[var(--surface-subtle)] px-2 text-center text-sm text-[var(--navy)] focus:outline-none ${errors.currency ? "border-red-600 focus:border-red-600" : "border-[var(--line)] focus:border-[var(--gold)]"}`}>
                       {currencyOptions(values.currency).map((currency) => <option key={currency} value={currency}>{currency}</option>)}
                     </select>
                   </div>
@@ -438,7 +450,7 @@ export function SectionEditor<K extends UniversitySection>({
                   label: billingPeriodLabels[v],
                 })),
               )}
-              <FormField label="السنة الأكاديمية"><div className="relative"><select value={values.academicYear ?? ""} onChange={(event) => set("academicYear", event.target.value)} aria-label="السنة الأكاديمية" className={selectClass}><option value="">اختر السنة الأكاديمية</option>{academicYearOptions(values.academicYear).map((academicYear) => <option key={academicYear} value={academicYear}>{academicYear}</option>)}</select><ChevronDownIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[var(--muted)]" /></div>{errors.academicYear ? <p role="alert" className="mt-1 text-xs font-medium text-red-700">{errors.academicYear}</p> : null}</FormField>
+              <FormField label="السنة الأكاديمية"><div className="relative"><select id="phase2-academicYear" aria-invalid={Boolean(errors.academicYear)} value={values.academicYear ?? ""} onChange={(event) => set("academicYear", event.target.value)} aria-label="السنة الأكاديمية" className={`${selectClass} ${errors.academicYear ? "border-red-600 focus:border-red-600" : ""}`}><option value="">اختر السنة الأكاديمية</option>{academicYearOptions(values.academicYear).map((academicYear) => <option key={academicYear} value={academicYear}>{academicYear}</option>)}</select><ChevronDownIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[var(--muted)]" /></div>{errors.academicYear ? <p role="alert" className="mt-1 text-xs font-medium text-red-700">{errors.academicYear}</p> : null}</FormField>
               {errors.tuition ? <p role="alert" className="text-xs font-medium text-red-700 sm:col-span-2">{errors.tuition}</p> : null}
             </div>
           </>
@@ -492,19 +504,19 @@ export function SectionEditor<K extends UniversitySection>({
         </div> : null}
       </fieldset>
 
-      <div className="flex flex-wrap gap-2 border-t border-[var(--line)] pt-4">
+      {!onDraftSave ? <div className="flex flex-wrap gap-2 border-t border-[var(--line)] pt-4">
         <button type="button" onClick={() => void saveEditor()} className={primaryButtonClass} disabled={save.isPending || Boolean(imageUploads.uploadingField)}>
-          {save.isPending || imageUploads.uploadingField ? "جارٍ الحفظ…" : onDraftSave ? section === "programs" ? record ? "تحديث التخصص" : "إضافة تخصص" : section === "gallery" ? "إضافة الصورة" : "تحديث المتطلبات" : "حفظ السجل"}
+          {save.isPending || imageUploads.uploadingField ? "جارٍ الحفظ…" : "حفظ السجل"}
         </button>
-        {!onDraftSave ? <button
+        <button
           type="button"
           className={buttonClass}
           disabled={save.isPending}
           onClick={() => close()}
         >
           إلغاء
-        </button> : null}
-      </div>
+        </button>
+      </div> : null}
       <StudyLanguagesModal open={languageManagerOpen} onClose={() => setLanguageManagerOpen(false)} />
     </div>
   );
