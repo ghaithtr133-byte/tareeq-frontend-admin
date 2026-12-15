@@ -60,14 +60,15 @@ test("program duration pairing and tuition yearly upsert never flatten response 
   for (const amount of ["-1", "01", "1.234", "10000000000"]) assert.equal(tuitionInputSchema.safeParse({ amount, currency: "USD", billingPeriod: "YEAR", academicYear: "2026/2027" }).success, false);
   assert.equal(programCreateSchema.safeParse({ ...program, durationValue: 4 }).success, false);
 });
-test("admission immutable target patch, scopes and publishing prerequisites", () => {
+test("admission scopes remain immutable on PATCH while general admission is supported", () => {
   assert.equal(requirementPatchSchema.safeParse({ scope: "PROGRAM", contentAr: "قبول" }).success, false);
   for (const input of [{ scope: "STUDY_LEVEL", contentAr: "قبول" }, { scope: "UNIVERSITY", studyLevel: "PHD", contentAr: "قبول" }, { scope: "PROGRAM", programId: recordId, studyLevel: "PHD", contentAr: "قبول" }, { scope: "STUDY_LEVEL", studyLevel: null, contentAr: "قبول" }]) assert.equal(requirementCreateSchema.safeParse(input).success, false);
   assert.equal(requirementCreateSchema.safeParse({ scope: "UNIVERSITY", studyLevel: null, contentAr: "قبول" }).success, true);
   assert.equal(requirementCreateSchema.safeParse({ scope: "PROGRAM", programId: recordId, contentAr: "قبول" }).success, true);
   const values = sectionValues("admission-requirements", requirement);
   assert.deepEqual(sectionPayload("admission-requirements", { ...values, contentEn: "Requirements" }, requirement), { contentEn: "Requirements" });
-  assert.throws(() => sectionPayload("admission-requirements", { ...values, status: "PUBLISHED" }, requirement));
+  assert.deepEqual(sectionPayload("admission-requirements", { ...values, status: "PUBLISHED" }, requirement), { status: "PUBLISHED" });
+  assert.equal(requirementCreateSchema.safeParse({ contentAr: "قبول عام" }).success, true);
   assert.equal(requirementCreateSchema.safeParse({ scope: "UNIVERSITY", contentAr: "قبول", status: "PUBLISHED", officialSourceUrl: "https://example.invalid", verifiedAt: dates.createdAt }).success, true);
 });
 test("gallery order loads beyond page one, removes archived and rejects incomplete sets", async () => {

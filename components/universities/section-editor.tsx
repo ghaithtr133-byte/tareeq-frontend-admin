@@ -10,20 +10,16 @@ import type {
 import { arabicApiErrorMessage, getArabicApiFieldErrors, normalizeApiError } from "@/lib/api-client/error";
 import { useUniversitySave } from "@/hook/mutations/use-university-management";
 import { PendingImageUploadError, usePendingImageUploads } from "@/hook/mutations/use-pending-image-uploads";
-import { useUniversitySection } from "@/hook/queries/use-university-management";
 import { useStudyLanguageCatalog } from "@/hook/queries/use-study-languages";
-import { admissionScopes, programStudyLevels } from "@/lib/university-schemas";
+import { programStudyLevels } from "@/lib/university-schemas";
 import {
-  admissionScopeLabels,
   billingPeriodLabels,
   durationUnitLabels,
   programStudyLevelLabels,
-  studyLevelLabel,
 } from "@/lib/content-labels";
 import type { StudyLanguage } from "@/lib/api-client/study-languages";
 import { sectionPayload, sectionValues, type ManagementValues } from "@/lib/university-form";
 import { ImageUpload } from "@/components/media/image-upload";
-import { SearchableSelect, type SearchableSelectOption } from "@/components/ui/searchable-select";
 import { ChevronDownIcon, CloseIcon, SearchIcon, Settings2Icon } from "@/components/ui/admin-icons";
 import { StudyLanguagesModal } from "@/components/universities/study-languages-modal";
 import {
@@ -34,90 +30,6 @@ import {
   panelClass,
   primaryButtonClass,
 } from "./controls";
-
-function ProgramSelector({
-  universityId,
-  value,
-  selectedLabel,
-  onChange,
-}: {
-  universityId: string;
-  value: string;
-  selectedLabel?: string;
-  onChange: (value: string) => void;
-}) {
-  const [page, setPage] = useState(1);
-  const [search, setSearch] = useState("");
-  const list = useUniversitySection("programs", universityId, {
-    page,
-    limit: 50,
-    search: search.trim() || undefined,
-  });
-
-  const options: SearchableSelectOption[] = (list.data?.items ?? []).map((item) => ({
-    value: item.id,
-    label: item.nameAr ?? item.academicMajor.nameAr,
-    sublabel: `${studyLevelLabel(item.studyLevel)}${item.facultyNameAr ? ` · ${item.facultyNameAr}` : ""}`,
-  }));
-
-  if (value && !options.some((item) => item.value === value)) {
-    options.unshift({
-      value,
-      label: selectedLabel ?? `${value} (مختار)`,
-    });
-  }
-
-  const pagination = list.data?.pagination;
-
-  return (
-    <SearchableSelect
-      label="البرنامج المستهدف"
-      required
-      value={value}
-      onChange={onChange}
-      options={options}
-      placeholder="اختر البرنامج"
-      clearLabel="إلغاء اختيار البرنامج"
-      searchPlaceholder="ابحث باسم البرنامج..."
-      searchValue={search}
-      onSearchChange={(q) => {
-        setSearch(q);
-        setPage(1);
-      }}
-      isLoading={list.isFetching}
-      isError={list.isError}
-      onRetry={() => void list.refetch()}
-      emptyMessage="لا توجد برامج مطابقة في هذه الجامعة."
-      dropdownFooter={
-        pagination && pagination.totalPages > 1 ? (
-          <div className="flex justify-center">
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                disabled={pagination.page <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="rounded border border-[var(--line)] bg-white px-2 py-0.5 font-medium text-[var(--navy)] disabled:opacity-40"
-              >
-                السابق
-              </button>
-              <span aria-current="page" className="inline-flex min-w-7 justify-center rounded border border-[var(--navy)] bg-[var(--navy)] px-2 py-0.5 font-bold text-white tabular-nums">
-                {pagination.page}
-              </span>
-              <button
-                type="button"
-                disabled={pagination.page >= pagination.totalPages}
-                onClick={() => setPage((p) => p + 1)}
-                className="rounded border border-[var(--line)] bg-white px-2 py-0.5 font-medium text-[var(--navy)] disabled:opacity-40"
-              >
-                التالي
-              </button>
-            </div>
-          </div>
-        ) : null
-      }
-    />
-  );
-}
 
 const selectClass = `${inputClass} appearance-none pr-3 pl-9`;
 const currencyCodes = ["USD", "EUR", "JOD", "SAR", "AED", "TRY", "GBP"] as const;
@@ -206,6 +118,8 @@ export function SectionEditor<K extends UniversitySection>({
   close,
   onDraftSave,
   validationMessage,
+  initialValues,
+  initialDraftId,
 }: {
   section: K;
   universityId?: string;
@@ -213,8 +127,10 @@ export function SectionEditor<K extends UniversitySection>({
   close: (outcome?: "saved" | "queued") => void;
   onDraftSave?: (draftId: string, values: ManagementValues, image: File | undefined, record: SectionRecords[K] | undefined) => void;
   validationMessage?: string;
+  initialValues?: ManagementValues;
+  initialDraftId?: string;
 }) {
-  const [values, setValues] = useState(() => sectionValues(section, record));
+  const [values, setValues] = useState(() => initialValues ?? sectionValues(section, record));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState("");
   const save = useUniversitySave(section, universityId ?? "00000000-0000-0000-0000-000000000000");
@@ -222,7 +138,7 @@ export function SectionEditor<K extends UniversitySection>({
   const [pendingImage, setPendingImage] = useState<File>();
   const [languageManagerOpen, setLanguageManagerOpen] = useState(false);
   const studyLanguageCatalog = useStudyLanguageCatalog();
-  const draftId = useRef(crypto.randomUUID());
+  const draftId = useRef(initialDraftId ?? crypto.randomUUID());
   const generatedProgramNameRef = useRef<string | undefined>(undefined);
   const queueDraft = (next: ManagementValues, image = pendingImage) =>
     onDraftSave?.(draftId.current, next, image, record);
@@ -529,61 +445,12 @@ export function SectionEditor<K extends UniversitySection>({
         ) : null}
 
         {section === "admission-requirements" ? (
-          <div className="grid min-w-0 gap-4 md:grid-cols-2">
-            {record ? (
-              <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-subtle)] px-3.5 py-2.5 text-xs text-[var(--navy)] md:col-span-2">
-                <span className="font-semibold">النطاق والهدف ثابتان: </span>
-                <span>{"scope" in record ? admissionScopeLabels[record.scope] : ""}</span>
-                <span aria-hidden="true"> · </span>
-                <span>
-                  {"studyLevel" in record && typeof record.studyLevel === "string"
-                    ? studyLevelLabel(record.studyLevel)
-                    : "program" in record && record.program?.nameAr
-                      ? record.program.nameAr
-                      : "programId" in record && record.programId
-                        ? record.programId
-                        : "على مستوى الجامعة"}
-                </span>
-              </div>
-            ) : (
-              <>
-                {select(
-                  "scope",
-                  "نطاق المتطلبات *",
-                  admissionScopes.map((v) => ({ value: v, label: admissionScopeLabels[v] })),
-                )}
-                {values.scope === "STUDY_LEVEL" ? (
-                  select(
-                    "studyLevel",
-                    "المستوى المستهدف *",
-                    programStudyLevels.map((v) => ({
-                      value: v,
-                      label: programStudyLevelLabels[v],
-                    })),
-                    true,
-                  )
-                ) : values.scope === "PROGRAM" ? (
-                  <div className="min-w-0">
-                    <ProgramSelector
-                      universityId={universityId ?? ""}
-                      value={values.programId ?? ""}
-                      onChange={(value) => set("programId", value)}
-                    />
-                    {errors.programId ? (
-                      <p role="alert" className="mt-1 text-xs font-medium text-red-700">
-                        {errors.programId}
-                      </p>
-                    ) : null}
-                  </div>
-                ) : null}
-              </>
-            )}
-
-            {field("contentAr", "متطلبات القبول بالعربية *", "textarea", 20000, "md:col-span-2")}
+          <div className="min-w-0">
+            {field("contentAr", "متطلبات القبول بالعربية *", "textarea", 20000)}
           </div>
         ) : null}
 
-        <div className="space-y-4">
+        {section !== "admission-requirements" ? <div className="space-y-4">
           <div className="border-b border-[var(--line)] pb-2">
             <h4 className="text-sm font-bold text-[var(--navy)]">{section === "gallery" ? "بيانات الصورة" : "التوثيق"}</h4>
           </div>
@@ -592,7 +459,6 @@ export function SectionEditor<K extends UniversitySection>({
             {section !== "gallery" ? (
               <>
                 {field("officialSourceUrl", "رابط المصدر الرسمي *", "url", 2048)}
-                {field("verifiedAt", "تاريخ التحقق *", "datetime-local")}
               </>
             ) : (
               <>
@@ -623,22 +489,22 @@ export function SectionEditor<K extends UniversitySection>({
               })),
             ) : null}
           </div>
-        </div>
+        </div> : null}
       </fieldset>
 
-      {!onDraftSave ? <div className="flex flex-wrap gap-2 border-t border-[var(--line)] pt-4">
+      <div className="flex flex-wrap gap-2 border-t border-[var(--line)] pt-4">
         <button type="button" onClick={() => void saveEditor()} className={primaryButtonClass} disabled={save.isPending || Boolean(imageUploads.uploadingField)}>
-          {save.isPending || imageUploads.uploadingField ? "جارٍ الحفظ…" : "حفظ السجل"}
+          {save.isPending || imageUploads.uploadingField ? "جارٍ الحفظ…" : onDraftSave ? section === "programs" ? record ? "تحديث التخصص" : "إضافة تخصص" : section === "gallery" ? "إضافة الصورة" : "تحديث المتطلبات" : "حفظ السجل"}
         </button>
-        <button
+        {!onDraftSave ? <button
           type="button"
           className={buttonClass}
           disabled={save.isPending}
           onClick={() => close()}
         >
           إلغاء
-        </button>
-      </div> : null}
+        </button> : null}
+      </div>
       <StudyLanguagesModal open={languageManagerOpen} onClose={() => setLanguageManagerOpen(false)} />
     </div>
   );

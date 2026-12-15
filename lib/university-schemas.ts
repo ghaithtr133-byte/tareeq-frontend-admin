@@ -40,7 +40,7 @@ const programFields = {
   durationValue: z.number().int().min(1).max(240).nullable().optional(),
   durationUnit: z.enum(["MONTHS", "YEARS"]).nullable().optional(),
   studyLevel: z.enum(programStudyLevels), languages: z.array(teachingLanguageCodeSchema).min(1).max(100),
-  status: publication.optional(), officialSourceUrl: sourceSchema, verifiedAt: isoDateSchema,
+  status: publication.optional(), officialSourceUrl: sourceSchema, verifiedAt: isoDateSchema.optional(),
   tuition: tuitionInputSchema.optional(),
 };
 const programCreateBase = z.object(programFields).strict();
@@ -52,7 +52,7 @@ export const programPatchSchema = programCreateBase.partial().superRefine((data,
   if (("durationValue" in data || "durationUnit" in data) && (data.durationValue != null) !== (data.durationUnit != null)) ctx.addIssue({ code: "custom", path: ["durationValue"], message: "أرسل حقلي المدة معًا." });
 });
 const requirementFields = {
-  scope: z.enum(admissionScopes), studyLevel: z.enum(programStudyLevels).nullable().optional(), programId: uuidSchema.nullable().optional(),
+  scope: z.enum(admissionScopes).optional(), studyLevel: z.enum(programStudyLevels).nullable().optional(), programId: uuidSchema.nullable().optional(),
   contentAr: text(20000), contentEn: text(20000).nullable().optional(), status: publication.optional(),
   officialSourceUrl: sourceSchema.nullable().optional(), verifiedAt: isoDateSchema.nullable().optional(),
 };
@@ -60,7 +60,6 @@ export const requirementCreateSchema = z.object(requirementFields).strict().supe
   if (data.scope === "STUDY_LEVEL" && (!data.studyLevel || data.programId)) ctx.addIssue({ code: "custom", path: ["studyLevel"], message: "اختر المستوى الدراسي فقط لهذا النطاق." });
   if (data.scope === "PROGRAM" && (!data.programId || data.studyLevel)) ctx.addIssue({ code: "custom", path: ["programId"], message: "اختر برنامجًا من هذه الجامعة فقط." });
   if (data.scope === "UNIVERSITY" && (data.studyLevel || data.programId)) ctx.addIssue({ code: "custom", path: ["scope"], message: "متطلبات الجامعة لا تستهدف مستوى أو برنامجًا." });
-  if (data.status === "PUBLISHED" && (!data.officialSourceUrl?.startsWith("https://") || !data.verifiedAt || Date.parse(data.verifiedAt) > Date.now())) ctx.addIssue({ code: "custom", path: ["verifiedAt"], message: "النشر يتطلب مصدر HTTPS رسميًا وتاريخ تحقق غير مستقبلي." });
 });
 export const requirementPatchSchema = z.object({ contentAr: requirementFields.contentAr.optional(), contentEn: requirementFields.contentEn, status: requirementFields.status, officialSourceUrl: requirementFields.officialSourceUrl, verifiedAt: requirementFields.verifiedAt }).strict().refine((data) => Object.keys(data).length > 0, "لا توجد تغييرات للحفظ.");
 export const galleryInputSchema = z.object({ imageUrl: sourceSchema, altAr: text(500).nullable().optional(), altEn: text(500).nullable().optional(), status: publication.optional() }).strict();

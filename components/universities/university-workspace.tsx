@@ -1,7 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type {
   GalleryImage,
   ManagementListParams,
@@ -19,6 +19,8 @@ import { useUniversitySection, useGalleryOrder } from "@/hook/queries/use-univer
 import { useStudyLanguageCatalog } from "@/hook/queries/use-study-languages";
 import { useGalleryAction, useUniversitySave } from "@/hook/mutations/use-university-management";
 import { PendingImageUploadError, usePendingImageUploads } from "@/hook/mutations/use-pending-image-uploads";
+import { validateImageFile } from "@/lib/api-client/images";
+import { ImageUpload } from "@/components/media/image-upload";
 import { useAdminAccess } from "@/providers/admin-access-provider";
 import {
   admissionScopes,
@@ -52,6 +54,7 @@ import { buttonClass, inputClass, PageControls, panelClass, primaryButtonClass }
 import { SectionEditor } from "./section-editor";
 import { isUntouchedSectionDraft, sectionPayload, type ManagementValues } from "@/lib/university-form";
 import { UniversityRelatedSaveError, UniversityRelatedValidationError, type UniversityRelatedSaveCoordinator } from "@/lib/university-unified-save";
+import { removeLocalRecord, upsertLocalRecord } from "@/lib/university-local-collections";
 
 const labels: Record<UniversitySection | "overview", string> = {
   overview: "بيانات الجامعة",
@@ -359,9 +362,17 @@ function SectionPanel<K extends UniversitySection>({
   const [params, setParams] = useState<ManagementListParams>({ page: 1, limit: 12 });
   const [editor, setEditor] = useState<SectionRecords[K] | "new" | undefined>("new");
   const [editorVersion, setEditorVersion] = useState(0);
+  const [localEditor, setLocalEditor] = useState<PendingUniversitySection>();
+  const galleryPickerRef = useRef<HTMLInputElement>(null);
+  const [galleryPickerError, setGalleryPickerError] = useState("");
   const [ordering, setOrdering] = useState(false);
   const [notice, setNotice] = useState("");
   const list = useUniversitySection(section, universityId ?? "", params, Boolean(universityId));
+  const generalAdmissions = section === "admission-requirements"
+    ? (list.data?.items.filter((item) => "scope" in item && item.scope === "UNIVERSITY") ?? [])
+    : [];
+  const admissionAmbiguous = generalAdmissions.length > 1;
+  const admissionRecord = generalAdmissions.length === 1 ? generalAdmissions[0] as SectionRecords[K] : undefined;
   const action = useGalleryAction(universityId ?? "00000000-0000-0000-0000-000000000000");
   const studyLanguageCatalog = useStudyLanguageCatalog();
   const languageOptions = (
@@ -388,6 +399,12 @@ function SectionPanel<K extends UniversitySection>({
   );
 
   const close = (outcome?: "saved" | "queued") => {
+    if (outcome === "queued" && section === "programs") {
+      setEditor("new");
+      setEditorVersion((current) => current + 1);
+      setNotice("أُضيف التخصص محليًا وسيُحفظ مع بيانات الجامعة.");
+      return;
+    }
     setEditor(undefined);
     setNotice(
       outcome === "queued"
@@ -426,12 +443,18 @@ function SectionPanel<K extends UniversitySection>({
         </p>
       ) : null}
 
-      {editor ? (
+      {admissionAmbiguous ? (
+        <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-medium text-amber-900">
+          توجد عدة سجلات عامة لشروط القبول. لم ندمجها أو ننشئ سجلًا جديدًا؛ يلزم اختيار السجل المراد تعديله بعد معالجة التكرار.
+        </p>
+      ) : editor && section !== "gallery" ? (
         <SectionEditor
-          key={editor === "new" ? `new-${editorVersion}` : editor.id}
+          key={editor === "new" ? `${section === "admission-requirements" && admissionRecord ? admissionRecord.id : "new"}-${editorVersion}` : editor.id}
           section={section}
           universityId={universityId}
-          record={editor === "new" ? undefined : editor}
+          record={(editor === "new" ? (localEditor?.record ?? admissionRecord) : editor) as SectionRecords[K] | undefined}
+          initialValues={localEditor?.values}
+          initialDraftId={localEditor?.id}
           close={close}
           onDraftSave={onDraftSave ? (draftId, values, image, record) => onDraftSave(section, draftId, values, image, record) : undefined}
           validationMessage={validationMessage}
@@ -442,7 +465,23 @@ function SectionPanel<K extends UniversitySection>({
         <GalleryOrder universityId={universityId} close={() => setOrdering(false)} onDraftOrder={onQueueGalleryOrder} />
       ) : null}
 
-      {universityId ? <>
+      {section === "gallery" ? (
+        <div className="space-y-3">
+          <input ref={galleryPickerRef} type="file" accept="image/jpeg,image/png,image/webp" multiple className="sr-only" onChange={(event) => {
+            setGalleryPickerError("");
+            for (const file of Array.from(event.target.files ?? [])) {
+              const error = validateImageFile(file);
+              if (error) { setGalleryPickerError(error); continue; }
+              onDraftSave?.("gallery" as K, crypto.randomUUID(), { status: "DRAFT", imageUrl: "", altAr: "", altEn: "" }, file, undefined);
+            }
+            event.target.value = "";
+          }} />
+          <button type="button" className={primaryButtonClass} disabled={ordering} onClick={() => galleryPickerRef.current?.click()}><PlusIcon className="size-4" />اختيار الصور</button>
+          {galleryPickerError ? <p role="alert" className="text-xs font-medium text-red-700">{galleryPickerError}</p> : null}
+        </div>
+      ) : null}
+
+      {universityId && section !== "admission-requirements" ? <>
       {/* Compact server-side program search; other list filters are intentionally omitted in the embedded form. */}
       <div className="contents">
         <div className="hidden">
@@ -758,18 +797,19 @@ function SectionPanel<K extends UniversitySection>({
       </> : null}
 
       {pendingItems.filter((item) => !item.operation).length ? (
-        <div className="space-y-2 rounded-xl border border-dashed border-[var(--gold)]/60 bg-[var(--gold-soft)]/20 p-3">
-          <p className="text-xs font-bold text-[var(--navy)]">تعديلات بانتظار الحفظ النهائي</p>
+        <div className="space-y-2">
+          <p className="text-sm font-bold text-[var(--navy)]">{section === "programs" ? "التخصصات المضافة" : section === "gallery" ? "الصور المضافة" : "التعديلات المحلية"}</p>
           {pendingItems.filter((item) => !item.operation).map((item, index) => (
             <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)]">
-              <span>{section === "programs" ? item.values.nameAr : section === "admission-requirements" ? item.values.contentAr : item.values.altAr || `صورة ${index + 1}`}</span>
-              <button type="button" onClick={() => onDiscardDraft?.(item.id)} className="text-xs font-semibold text-red-700 hover:underline">إزالة</button>
+              {section === "gallery" ? <div className="w-full sm:w-48"><ImageUpload compact label={`صورة ${index + 1}`} file={item.image} existingUrl={item.values.imageUrl} onFileChange={(file) => onDraftSave?.("gallery" as K, item.id, item.values, file, item.record as SectionRecords[K])} /></div> : null}
+              <span>{section === "programs" ? `${item.values.nameAr} · ${studyLevelLabel(item.values.studyLevel)}` : section === "admission-requirements" ? item.values.contentAr : item.values.altAr || `صورة ${index + 1}`}</span>
+              <span className="flex gap-2"><button type="button" onClick={() => { setLocalEditor(item); setEditor("new"); setEditorVersion((current) => current + 1); }} className="text-xs font-semibold text-[var(--navy)] hover:underline">تعديل</button><button type="button" onClick={() => onDiscardDraft?.(item.id)} className="text-xs font-semibold text-red-700 hover:underline">إزالة</button></span>
             </div>
           ))}
         </div>
       ) : null}
 
-      <button
+      {section !== "admission-requirements" && section !== "gallery" ? <button
         type="button"
         className={primaryButtonClass}
         disabled={ordering}
@@ -781,7 +821,7 @@ function SectionPanel<K extends UniversitySection>({
       >
         <PlusIcon className="size-4" />
         <span>{addLabels[section]}</span>
-      </button>
+      </button> : null}
     </section>
   );
 }
@@ -902,8 +942,7 @@ export function UniversityWorkspace({ id }: { id?: string }) {
     });
     setDrafts((current) => {
       const draft = { id: draftId, section, values: { ...values }, image, record };
-      const index = current.findIndex((item) => item.id === draftId);
-      return index < 0 ? [...current, draft] : current.map((item, itemIndex) => itemIndex === index ? draft : item);
+      return upsertLocalRecord(current, draft);
     });
   };
   const queueGalleryDetach = (galleryId: string) => {
@@ -927,7 +966,7 @@ export function UniversityWorkspace({ id }: { id?: string }) {
           universityId={id}
           pendingItems={drafts.filter((item) => item.section === section)}
           onDraftSave={addDraft}
-          onDiscardDraft={(draftId) => setDrafts((current) => current.filter((item) => item.id !== draftId))}
+          onDiscardDraft={(draftId) => setDrafts((current) => removeLocalRecord(current, draftId))}
           onQueueGalleryDetach={section === "gallery" ? queueGalleryDetach : undefined}
           onQueueGalleryOrder={section === "gallery" ? queueGalleryOrder : undefined}
           validationMessage={validationErrors[section]}
