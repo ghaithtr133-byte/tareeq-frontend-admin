@@ -1378,7 +1378,7 @@ export function ContentFormPage({
             <div>
               <h3 className="text-base font-bold text-red-900">منطقة خطرة</h3>
               <p className="mt-1 text-sm leading-6 text-red-800">
-                الحذف نهائي ولا يمكن التراجع عنه. قد يطلب الخادم تأكيدًا إضافيًا لحماية البيانات المرتبطة.
+                الحذف نهائي ولا يمكن التراجع عنه. قد تحتاج إلى تأكيد إضافي لحماية البيانات المرتبطة.
               </p>
             </div>
             <button

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { AxiosError, CanceledError } from "axios";
 import { QueryClient } from "@tanstack/react-query";
@@ -10,6 +11,17 @@ import { cacheSubmissionDeletion, cacheSubmissionUpdate, canDeleteSubmission } f
 import { canDismissSubmissionDeletion, parseSubmissionFilters, runSubmissionDeletionOnce, submissionChanges, submissionErrorMessage } from "@/lib/submissions";
 import { applicationFixture, inquiryFixture } from "./fixtures/submissions";
 import { clearPrivateAdminCache } from "@/lib/admin-session-cache";
+
+const submissionDetailSource = readFileSync("components/submissions/submission-detail-page.tsx", "utf8");
+
+test("application and inquiry detail views omit only empty context fields", () => {
+  assert.doesNotMatch(submissionDetailSource, /label="نوع الطلب"/);
+  assert.match(submissionDetailSource, /hasMeaningfulText\(record\.studyLevel\)/);
+  assert.match(submissionDetailSource, /hasMeaningfulText\(record\.intendedMajor\)/);
+  assert.match(submissionDetailSource, /hasMeaningfulText\(record\.subject\)/);
+  assert.match(submissionDetailSource, /ApplicationRelation label="المنحة"/);
+  assert.doesNotMatch(submissionDetailSource, /value \?\? "—"/);
+});
 
 test("submission endpoints map exact methods, filters, envelopes, JSON and credentials", async () => {
   const original = apiClient.defaults.adapter;

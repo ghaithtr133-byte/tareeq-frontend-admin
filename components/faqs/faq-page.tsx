@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { normalizeApiError } from "@/lib/api-client/error";
+import { arabicApiErrorMessage, normalizeApiError } from "@/lib/api-client/error";
 import { useFaqList } from "@/hook/queries/use-faq-queries";
 import { useFaqDelete, useFaqMutation } from "@/hook/mutations/use-faq-mutation";
 import {
@@ -42,7 +42,7 @@ import { useContentDetail } from "@/hook/queries/use-content-queries";
 import { FaqParentSelector } from "./faq-parent-selector";
 import { FaqEditor } from "./faq-editor";
 import { FaqOrder } from "./faq-order";
-import { DialogBackdrop } from "@/components/ui/dialog-backdrop";
+import { DeleteConfirmationDialog } from "@/components/ui/delete-confirmation-dialog";
 
 export function FaqPage({ initialGroup }: { initialGroup?: FaqGroup } = {}) {
   const access = useAdminAccess();
@@ -85,8 +85,11 @@ export function FaqPage({ initialGroup }: { initialGroup?: FaqGroup } = {}) {
       await remove.mutateAsync(faqToDelete.id);
       setFaqToDelete(undefined);
       setMessage("تم حذف السؤال.");
-    } catch {
-      const nextMessage = "تعذّر حذف السؤال. لا يمكن حذف السؤال المنشور قبل أرشفته.";
+    } catch (error) {
+      const nextMessage = arabicApiErrorMessage(error, {
+        notFoundMessage: "لم يعد هذا السؤال موجودًا. حدّث القائمة ثم حاول مجددًا.",
+        fallbackMessage: "تعذّر حذف السؤال. حدّث القائمة ثم حاول مجددًا.",
+      }) ?? "تعذّر حذف السؤال. حدّث القائمة ثم حاول مجددًا.";
       setDeleteError(nextMessage);
       setMessage(nextMessage);
     } finally {
@@ -397,26 +400,7 @@ export function FaqPage({ initialGroup }: { initialGroup?: FaqGroup } = {}) {
         />
       ) : null}
 
-      {faqToDelete ? (
-        <DialogBackdrop
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/50 p-5"
-          onDismiss={() => {
-            setDeleteError("");
-            setFaqToDelete(undefined);
-          }}
-          dismissDisabled={remove.isPending}
-        >
-          <div role="dialog" aria-modal="true" aria-labelledby="delete-faq-title" aria-describedby="delete-faq-description" className="w-full max-w-md rounded-2xl bg-white p-5 text-right shadow-2xl">
-            <h3 id="delete-faq-title" className="font-bold text-[var(--navy)]">حذف السؤال؟</h3>
-            <p id="delete-faq-description" className="mt-2 text-sm text-[var(--muted)]">سيُحذف السؤال «{faqToDelete.questionAr}» نهائياً. هل تريد المتابعة؟</p>
-            {deleteError ? <p role="alert" className="mt-3 text-sm font-medium text-red-700">{deleteError}</p> : null}
-            <div className="mt-5 flex flex-wrap gap-2">
-              <button type="button" disabled={remove.isPending} className="inline-flex min-h-10 items-center justify-center rounded-lg bg-red-700 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-red-800 disabled:cursor-wait disabled:opacity-45" onClick={() => void confirmDelete()}>{remove.isPending ? "جارٍ الحذف…" : "تأكيد الحذف"}</button>
-              <button type="button" className={buttonClass} disabled={remove.isPending} onClick={() => { setDeleteError(""); setFaqToDelete(undefined); }}>إلغاء</button>
-            </div>
-          </div>
-        </DialogBackdrop>
-      ) : null}
+      {faqToDelete ? <DeleteConfirmationDialog resourceLabel="السؤال" resourceName={faqToDelete.questionAr} pending={remove.isPending} error={deleteError} onConfirm={() => void confirmDelete()} onCancel={() => { setDeleteError(""); setFaqToDelete(undefined); }} /> : null}
     </section>
   );
 }

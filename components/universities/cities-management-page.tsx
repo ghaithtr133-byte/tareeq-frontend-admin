@@ -33,6 +33,7 @@ import {
 } from "@/components/dashboard/states";
 import { DebouncedSearchBar } from "@/components/ui/debounced-search-bar";
 import { DialogBackdrop } from "@/components/ui/dialog-backdrop";
+import { DeleteConfirmationDialog } from "@/components/ui/delete-confirmation-dialog";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import {
   PencilIcon,
@@ -219,9 +220,6 @@ export function CitiesManagementPage() {
 
   function conflictMessage(error: unknown, action: "save" | "delete") {
     const normalized = normalizeApiError(error);
-    if (normalized.status === 409 && action === "delete") {
-      return "لا يمكن حذف هذه المدينة لأنها مرتبطة بجامعة. لم تُحذف أي بيانات مرتبطة.";
-    }
     if (normalized.status === 409) {
       return "تعذّر الحفظ بسبب تعارض في المدينة أو المعرّف النصي. بقيت بيانات النموذج كما هي؛ راجع الاسم والدولة.";
     }
@@ -327,7 +325,10 @@ export function CitiesManagementPage() {
       <button
         type="button"
         className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-700 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-45"
-        onClick={() => setCityToDelete(city)}
+        onClick={() => {
+          setSubmitError("");
+          setCityToDelete(city);
+        }}
       >
         <TrashIcon className="size-3.5" />
         حذف
@@ -726,52 +727,7 @@ export function CitiesManagementPage() {
         </DialogBackdrop>
       ) : null}
 
-      {cityToDelete ? (
-        <DialogBackdrop
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/50 p-5"
-          onDismiss={() => setCityToDelete(null)}
-          dismissDisabled={remove.isPending}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delete-city-title"
-            className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl"
-          >
-            <h3 id="delete-city-title" className="font-bold text-[var(--navy)]">
-              حذف المدينة؟
-            </h3>
-            <p className="mt-2 text-sm text-[var(--muted)]">
-              سيُحذف «{cityToDelete.nameAr}» من «
-              {cityCountryLabel(cityToDelete, countryItems)}» نهائياً. لا تُحذف
-              الجامعات المرتبطة، وقد يرفض الخادم الحذف لحمايتها.
-            </p>
-            {submitError ? (
-              <p role="alert" className="mt-3 text-sm font-medium text-red-700">
-                {submitError}
-              </p>
-            ) : null}
-            <div className="mt-5 flex flex-wrap gap-2">
-              <button
-                type="button"
-                disabled={remove.isPending}
-                className="inline-flex min-h-10 items-center justify-center rounded-lg bg-red-700 px-4 py-2 text-xs font-semibold text-white disabled:opacity-45"
-                onClick={() => void confirmDelete()}
-              >
-                {remove.isPending ? "جارٍ الحذف…" : "تأكيد الحذف"}
-              </button>
-              <button
-                type="button"
-                className={buttonClass}
-                disabled={remove.isPending}
-                onClick={() => setCityToDelete(null)}
-              >
-                إلغاء
-              </button>
-            </div>
-          </div>
-        </DialogBackdrop>
-      ) : null}
+      {cityToDelete ? <DeleteConfirmationDialog resourceLabel="المدينة" resourceName={cityToDelete.nameAr} pending={remove.isPending} error={submitError} onConfirm={() => void confirmDelete()} onCancel={() => setCityToDelete(null)} /> : null}
     </section>
   );
 }

@@ -74,14 +74,14 @@ export function SubmissionDeleteDialog({
           id="submission-delete-title"
           className="text-lg font-bold text-[var(--navy)]"
         >
-          حذف {label} نهائيًا
+          حذف {label}؟
         </h3>
         <p
           id="submission-delete-description"
           className="mt-2 text-sm leading-6 text-[var(--muted)]"
         >
-          سيُحذف {label} المرسل من «{record.fullName}» نهائيًا، ولا يمكن التراجع
-          عن هذا الإجراء.
+          هل أنت متأكد من حذف {label} المرسل من «{record.fullName}»؟ لا يمكن
+          التراجع عن هذا الإجراء.
         </p>
         {/* <p className="mt-2 text-xs leading-5 text-[var(--muted)]">
           لن تُحذف أي سجلات محتوى أو سجلات تشغيلية غير مرتبطة بهذا {label}.
@@ -98,7 +98,7 @@ export function SubmissionDeleteDialog({
             onClick={() => void submit()}
             className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-lg bg-red-700 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-red-800 disabled:cursor-wait disabled:opacity-45"
           >
-            {deletion.isPending ? "جارٍ الحذف…" : "تأكيد الحذف النهائي"}
+            {deletion.isPending ? "جارٍ الحذف…" : "تأكيد الحذف"}
           </button>
           <button
             ref={cancelRef}

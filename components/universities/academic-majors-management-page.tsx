@@ -32,6 +32,7 @@ import {
 } from "@/components/dashboard/states";
 import { DebouncedSearchBar } from "@/components/ui/debounced-search-bar";
 import { DialogBackdrop } from "@/components/ui/dialog-backdrop";
+import { DeleteConfirmationDialog } from "@/components/ui/delete-confirmation-dialog";
 import { PencilIcon, PlusIcon, TrashIcon } from "@/components/ui/admin-icons";
 import {
   buttonClass,
@@ -183,8 +184,6 @@ export function AcademicMajorsManagementPage() {
   }
   function backendMessage(error: unknown, action: "save" | "delete") {
     const normalized = normalizeApiError(error);
-    if (normalized.status === 409 && action === "delete")
-      return "لا يمكن حذف هذا التخصص لأنه مرتبط ببرامج جامعية. لم تتغير البرامج المرتبطة.";
     if (normalized.status === 409)
       return "هذا التخصص موجود مسبقاً. بقيت بيانات النموذج كما هي.";
     return (
@@ -287,7 +286,10 @@ export function AcademicMajorsManagementPage() {
       <button
         type="button"
         className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-700 transition-colors hover:bg-red-50"
-        onClick={() => setMajorToDelete(major)}
+        onClick={() => {
+          setSubmitError("");
+          setMajorToDelete(major);
+        }}
       >
         <TrashIcon className="size-3.5" />
         حذف
@@ -625,54 +627,7 @@ export function AcademicMajorsManagementPage() {
           </div>
         </DialogBackdrop>
       ) : null}
-      {majorToDelete ? (
-        <DialogBackdrop
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/50 p-5"
-          onDismiss={() => setMajorToDelete(null)}
-          dismissDisabled={remove.isPending}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delete-major-title"
-            className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl"
-          >
-            <h3
-              id="delete-major-title"
-              className="font-bold text-[var(--navy)]"
-            >
-              حذف التخصص؟
-            </h3>
-            <p className="mt-2 text-sm text-[var(--muted)]">
-              سيُحذف «{majorToDelete.nameAr}» نهائياً. لا تُحذف البرامج الجامعية
-              المرتبطة، وقد يرفض الخادم الحذف لحمايتها.
-            </p>
-            {submitError ? (
-              <p role="alert" className="mt-3 text-sm font-medium text-red-700">
-                {submitError}
-              </p>
-            ) : null}
-            <div className="mt-5 flex flex-wrap gap-2">
-              <button
-                type="button"
-                disabled={remove.isPending}
-                className="inline-flex min-h-10 items-center justify-center rounded-lg bg-red-700 px-4 py-2 text-xs font-semibold text-white disabled:opacity-45"
-                onClick={() => void confirmDelete()}
-              >
-                {remove.isPending ? "جارٍ الحذف…" : "تأكيد الحذف"}
-              </button>
-              <button
-                type="button"
-                className={buttonClass}
-                disabled={remove.isPending}
-                onClick={() => setMajorToDelete(null)}
-              >
-                إلغاء
-              </button>
-            </div>
-          </div>
-        </DialogBackdrop>
-      ) : null}
+      {majorToDelete ? <DeleteConfirmationDialog resourceLabel="التخصص" resourceName={majorToDelete.nameAr} pending={remove.isPending} error={submitError} onConfirm={() => void confirmDelete()} onCancel={() => setMajorToDelete(null)} /> : null}
     </section>
   );
 }

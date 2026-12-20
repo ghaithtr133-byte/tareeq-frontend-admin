@@ -28,6 +28,7 @@ import {
   PlusIcon,
   TrashIcon,
 } from "@/components/ui/admin-icons";
+import { DeleteConfirmationDialog } from "@/components/ui/delete-confirmation-dialog";
 
 const inputClass =
   "min-h-10 w-full rounded-lg border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] focus:border-[var(--gold)] focus:outline-none";
@@ -351,6 +352,8 @@ export function DetailCollectionManager({
   const [editing, setEditing] = useState<DetailItem>();
   const [adding, setAdding] = useState(false);
   const [actionMessage, setActionMessage] = useState("");
+  const [itemToDelete, setItemToDelete] = useState<DetailItem>();
+  const [deleteError, setDeleteError] = useState("");
   const access = useAdminAccess();
   const list = useContentDetailItems(resource, parentId, kind);
   const mutation = useContentDetailMutation(resource, parentId);
@@ -368,13 +371,14 @@ export function DetailCollectionManager({
       </section>
     );
 
-  async function remove(item: DetailItem) {
-    if (!window.confirm(`حذف «${item.titleAr}» نهائيًا؟`)) return;
-    setActionMessage("");
+  async function confirmDelete() {
+    if (!itemToDelete || mutation.isPending) return;
+    setDeleteError("");
     try {
-      await mutation.mutateAsync({ type: "remove", kind, id: item.id });
+      await mutation.mutateAsync({ type: "remove", kind, id: itemToDelete.id });
+      setItemToDelete(undefined);
     } catch (error) {
-      if (normalizeApiError(error).kind !== "cancelled") setActionMessage(messageFor(error));
+      if (normalizeApiError(error).kind !== "cancelled") setDeleteError(messageFor(error));
     }
   }
 
@@ -527,7 +531,10 @@ export function DetailCollectionManager({
                 type="button"
                 className={`${buttonClass} border-red-200 text-red-700 hover:bg-red-50`}
                 disabled={mutation.isPending}
-                onClick={() => void remove(item)}
+                onClick={() => {
+                  setDeleteError("");
+                  setItemToDelete(item);
+                }}
               >
                 <TrashIcon className="size-3.5" />
                 <span>حذف</span>
@@ -566,6 +573,8 @@ export function DetailCollectionManager({
           <span>إضافة إلى «{section.label}»</span>
         </button>
       ) : null}
+
+      {itemToDelete ? <DeleteConfirmationDialog resourceLabel={section.label} resourceName={itemToDelete.titleAr} pending={mutation.isPending} error={deleteError} onConfirm={() => void confirmDelete()} onCancel={() => { setDeleteError(""); setItemToDelete(undefined); }} /> : null}
 
       <div className="border-t border-[var(--line)] pt-4">
         <Link

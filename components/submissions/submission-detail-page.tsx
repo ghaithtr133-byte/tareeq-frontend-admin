@@ -19,7 +19,6 @@ import { useContentDetail } from "@/hook/queries/use-content-queries";
 import type { AdminContentResource, Country, Scholarship, University } from "@/lib/api-client/content";
 import { studyLevelLabel } from "@/lib/content-labels";
 import {
-  applicationTypeLabels,
   normalizeInternationalPhone,
   submissionChanges,
   submissionLabels,
@@ -48,6 +47,10 @@ import {
   submissionSecondaryButtonClass,
 } from "./submission-ui";
 
+function hasMeaningfulText(value: string | null | undefined): value is string {
+  return Boolean(value?.trim());
+}
+
 function DetailItem({
   label,
   value,
@@ -61,6 +64,7 @@ function DetailItem({
   mono?: boolean;
   icon?: React.ReactNode;
 }) {
+  if (!hasMeaningfulText(value)) return null;
   return (
     <div className="min-w-0 space-y-1">
       <dt className="flex items-center gap-1.5 text-xs font-semibold text-[var(--muted)]">
@@ -72,7 +76,7 @@ function DetailItem({
           mono ? "font-mono text-xs text-[var(--muted)]" : ""
         }`}
       >
-        <bdi dir={ltr ? "ltr" : "auto"}>{value ?? "—"}</bdi>
+        <bdi dir={ltr ? "ltr" : "auto"}>{value}</bdi>
       </dd>
     </div>
   );
@@ -89,7 +93,7 @@ function ApplicationRelation({
 }) {
   const relation = useContentDetail(resource, id ?? undefined);
 
-  if (!id) return <DetailItem label={label} value={null} />;
+  if (!id) return null;
   if (relation.isPending) {
     return (
       <div className="min-w-0 space-y-1" aria-busy="true" aria-label={`جارٍ تحميل ${label}`}>
@@ -343,11 +347,11 @@ function WorkflowEditor({
               <span>مسح الملاحظة</span>
             </button>
 
-            {pendingClear ? (
+            {/* {pendingClear ? (
               <span className="text-[11px] font-medium text-amber-800">
                 سيُرسل مسح صريح للملاحظة عند الحفظ
               </span>
-            ) : null}
+            ) : null} */}
           </div>
 
           {noteTooLong || fields.internalNote ? (
@@ -492,31 +496,33 @@ export function SubmissionDetailPage({
               <dl className="grid min-w-0 gap-5 sm:grid-cols-2">
                 {"applicationType" in record ? (
                   <>
-                    <DetailItem
-                      label="نوع الطلب"
-                      value={applicationTypeLabels[record.applicationType]}
-                    />
-                    <DetailItem
-                      label="المستوى الدراسي"
-                      value={record.studyLevel ? studyLevelLabel(record.studyLevel) : null}
-                    />
-                    <DetailItem label="التخصص المقصود" value={record.intendedMajor} />
+                    {hasMeaningfulText(record.studyLevel) ? (
+                      <DetailItem
+                        label="المستوى الدراسي"
+                        value={studyLevelLabel(record.studyLevel)}
+                      />
+                    ) : null}
+                    {hasMeaningfulText(record.intendedMajor) ? (
+                      <DetailItem label="التخصص المقصود" value={record.intendedMajor} />
+                    ) : null}
                     <ApplicationRelation label="الدولة" resource="countries" id={record.countryId} />
                     <ApplicationRelation label="الجامعة" resource="universities" id={record.universityId} />
                     <ApplicationRelation label="المنحة" resource="scholarships" id={record.scholarshipId} />
                   </>
-                ) : (
+                ) : hasMeaningfulText(record.subject) ? (
                   <div className="min-w-0 sm:col-span-2">
                     <DetailItem label="الموضوع" value={record.subject} />
                   </div>
-                )}
+                ) : null}
 
-                <div className="min-w-0 border-t border-[var(--line)] pt-4 sm:col-span-2">
-                  <dt className="text-xs font-semibold text-[var(--muted)]">نص الرسالة</dt>
-                  <dd className="mt-2 rounded-xl border border-[var(--line)] bg-[var(--surface-subtle)] p-4 text-sm leading-7 text-[var(--navy)] whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
-                    <bdi dir="auto">{record.message || "—"}</bdi>
-                  </dd>
-                </div>
+                {hasMeaningfulText(record.message) ? (
+                  <div className="min-w-0 border-t border-[var(--line)] pt-4 sm:col-span-2">
+                    <dt className="text-xs font-semibold text-[var(--muted)]">نص الرسالة</dt>
+                    <dd className="mt-2 rounded-xl border border-[var(--line)] bg-[var(--surface-subtle)] p-4 text-sm leading-7 text-[var(--navy)] whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
+                      <bdi dir="auto">{record.message}</bdi>
+                    </dd>
+                  </div>
+                ) : null}
               </dl>
             </article>
           </div>

@@ -7,11 +7,12 @@ import {
   type ContentHardDeleteConflict,
   type HardDeletableContentResource,
 } from "@/lib/api-client/content";
-import { arabicApiErrorMessage, normalizeApiError } from "@/lib/api-client/error";
+import { normalizeApiError } from "@/lib/api-client/error";
 import { StaleContentSessionError } from "@/lib/content-session";
 import { useContentHardDeleteMutation } from "@/hook/mutations/use-content-hard-delete-mutation";
 import { useAdminAccess } from "@/providers/admin-access-provider";
 import { DialogBackdrop } from "@/components/ui/dialog-backdrop";
+import { deleteConfirmationTitle, permanentDeleteDescription } from "@/components/ui/delete-confirmation-dialog";
 
 const labels: Record<HardDeletableContentResource, string> = {
   countries: "الدولة",
@@ -45,12 +46,32 @@ function errorMessage(error: unknown, resource: HardDeletableContentResource, co
   const normalized = normalizeApiError(error);
   const label = labels[resource];
   if (normalized.status === 401) return "انتهت الجلسة. سجّل الدخول مجددًا قبل إعادة المحاولة.";
-  if (normalized.status === 403) return confirming ? "تأكيد الحذف النهائي محصور بمدير أعلى." : `لا تملك صلاحية حذف ${label}.`;
+  if (normalized.status === 403) return confirming ? "تأكيد الحذف النهائي متاح للمدير الأعلى فقط." : `لا تملك صلاحية حذف ${label}.`;
   if (normalized.status === 404) return `لم تعد ${label} موجودة. حدّث القائمة.`;
-  if (normalized.status === 409) return "تعذّر إتمام الحذف بسبب تبعيات العنصر أو تغيّرها.";
-  return arabicApiErrorMessage(error, {
-    fallbackMessage: `تعذّر حذف ${label}. لم تتغير القائمة.`,
-  }) ?? `تعذّر حذف ${label}. لم تتغير القائمة.`;
+  if (normalized.status === 409) return "تعذّر الحذف بسبب تعارض في البيانات. حدّث القائمة ثم حاول مجددًا.";
+  if (normalized.kind === "network") return "تعذّر الاتصال بالخادم. تحقق من اتصالك ثم حاول مجددًا.";
+  if (normalized.status === 400 || normalized.status === 422) return "تعذّر إتمام الحذف. تحقق من حالة السجل ثم حاول مجددًا.";
+  if (normalized.status !== undefined && normalized.status >= 500) return "الخدمة غير متاحة مؤقتًا. حاول مجددًا لاحقًا.";
+  return `تعذّر حذف ${label}. لم تتغير القائمة.`;
+}
+
+export function hardDeleteDialogPresentation(
+  role: string | undefined,
+  conflict: ContentHardDeleteConflict | undefined,
+) {
+  const requiresConfirmation = Boolean(conflict?.confirmation);
+  const blocked = conflict?.code === "DELETE_BLOCKED";
+  const canConfirm = role === "SUPER_ADMIN" && requiresConfirmation;
+  return {
+    canConfirm,
+    requiresConfirmation,
+    blocked,
+    showSubmit: !blocked && (!requiresConfirmation || canConfirm),
+    confirmLabel: requiresConfirmation ? "تأكيد الحذف النهائي" : "تأكيد الحذف",
+    restrictionMessage: requiresConfirmation && !canConfirm && !blocked
+      ? "لا يمكن إتمام الحذف الآن. اطلب من مدير أعلى مراجعته."
+      : undefined,
+  };
 }
 
 function ImpactDetails({ conflict }: { conflict: ContentHardDeleteConflict }) {
@@ -67,7 +88,7 @@ function ImpactDetails({ conflict }: { conflict: ContentHardDeleteConflict }) {
       <p className="text-sm font-bold text-amber-950">
         {demoProtected ? "لا يمكن حذف هذا العنصر لأنه جزء من البيانات التجريبية المحمية." : conflict.code === "DELETE_BLOCKED"
           ? "الحذف محجوب لحماية بيانات مرتبطة."
-          : "سيؤدي الحذف النهائي إلى إزالة سجلات محتوى مرتبطة."}
+          : "سيؤدي الحذف إلى إزالة البيانات المرتبطة الموضحة أدناه."}
       </p>
       {visibleItems.length && !demoProtected ? (
         <ul className="mt-2 space-y-1.5 text-xs leading-5 text-amber-900">
@@ -95,8 +116,8 @@ export function ContentHardDeleteDialog({
   const [message, setMessage] = useState("");
   const requestInFlight = useRef(false);
   const cancelRef = useRef<HTMLButtonElement>(null);
-  const canConfirm = access.user?.role === "SUPER_ADMIN" && Boolean(conflict?.confirmation);
   const label = labels[resource];
+  const presentation = hardDeleteDialogPresentation(access.user?.role, conflict);
 
   useEffect(() => { window.requestAnimationFrame(() => cancelRef.current?.focus()); }, []);
 
@@ -106,7 +127,7 @@ export function ContentHardDeleteDialog({
     setMessage("");
     try {
       if (conflict?.confirmation) {
-        if (!canConfirm) return;
+        if (!presentation.canConfirm) return;
         await deletion.confirm(resource, record.id, conflict.confirmation.challengeId);
       } else {
         await deletion.request(resource, record.id);
@@ -119,7 +140,7 @@ export function ContentHardDeleteDialog({
         setConflict(nextConflict);
         setMessage(nextConflict.code === "DELETE_BLOCKED" && isDemoFixtureProtected(nextConflict)
           ? "لا يمكن حذف هذا العنصر لأنه جزء من البيانات التجريبية المحمية."
-          : nextConflict.code === "DELETE_BLOCKED" ? "الحذف محجوب من الخادم. لم تُحذف أي بيانات." : "");
+          : nextConflict.code === "DELETE_BLOCKED" ? "لا يمكن حذف هذا العنصر بسبب بيانات مرتبطة محمية." : "");
       } else {
         setMessage(errorMessage(error, resource, Boolean(conflict?.confirmation)));
       }
@@ -129,9 +150,6 @@ export function ContentHardDeleteDialog({
   }
 
   const pending = deletion.isPending;
-  const blocked = conflict?.code === "DELETE_BLOCKED";
-  const requiresConfirmation = Boolean(conflict?.confirmation);
-  const showSubmit = !blocked && (!requiresConfirmation || canConfirm);
   return (
     <DialogBackdrop
       className="fixed inset-0 z-[70] flex items-end justify-center overflow-y-auto bg-slate-950/50 p-3 sm:items-center sm:p-5"
@@ -139,13 +157,13 @@ export function ContentHardDeleteDialog({
       dismissDisabled={pending}
     >
       <div role="dialog" aria-modal="true" aria-labelledby="content-hard-delete-title" aria-describedby="content-hard-delete-description" className="max-h-[calc(100dvh-1.5rem)] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-4 text-right shadow-2xl sm:max-h-[calc(100dvh-2.5rem)] sm:p-5">
-        <h3 id="content-hard-delete-title" className="text-lg font-bold text-[var(--navy)]">حذف {label} نهائياً</h3>
-        <p id="content-hard-delete-description" className="mt-2 text-sm leading-6 text-[var(--muted)]">سيُحذف {label} «{record.nameAr}» نهائياً. هذا الإجراء دائم ولا يمكن التراجع عنه.</p>
+        <h3 id="content-hard-delete-title" className="text-lg font-bold text-[var(--navy)]">{deleteConfirmationTitle(label)}</h3>
+        <p id="content-hard-delete-description" className="mt-2 text-sm leading-6 text-[var(--muted)]">{permanentDeleteDescription(label, record.nameAr)}</p>
         {conflict ? <ImpactDetails conflict={conflict} /> : null}
         {message ? <p role="alert" className="mt-3 text-sm font-medium text-red-700">{message}</p> : null}
-        {requiresConfirmation && !canConfirm && !blocked ? <p className="mt-3 text-sm font-medium text-red-700">يتطلب الحذف النهائي صلاحية المدير الأعلى (SUPER_ADMIN) وفق سياسة الخادم؛ لم يُحذف العنصر.</p> : null}
+        {presentation.restrictionMessage ? <p className="mt-3 text-sm font-medium text-red-700">{presentation.restrictionMessage}</p> : null}
         <div className="mt-5 flex flex-wrap gap-2">
-          {showSubmit ? <button type="button" disabled={pending} onClick={() => void submit()} className="inline-flex min-h-10 items-center justify-center rounded-lg bg-red-700 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-red-800 disabled:cursor-wait disabled:opacity-45">{pending ? "جارٍ الحذف…" : requiresConfirmation ? "تأكيد الحذف النهائي" : "حذف نهائي"}</button> : null}
+          {presentation.showSubmit ? <button type="button" disabled={pending} onClick={() => void submit()} className="inline-flex min-h-10 items-center justify-center rounded-lg bg-red-700 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-red-800 disabled:cursor-wait disabled:opacity-45">{pending ? "جارٍ الحذف…" : presentation.confirmLabel}</button> : null}
           <button ref={cancelRef} type="button" disabled={pending} onClick={onClose} className="inline-flex min-h-10 items-center justify-center rounded-lg border border-[var(--line)] px-4 py-2 text-xs font-semibold text-[var(--navy)] hover:bg-slate-50 disabled:opacity-45">إلغاء</button>
         </div>
       </div>

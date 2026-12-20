@@ -4,8 +4,10 @@ import test from "node:test";
 
 import {
   contentHardDeleteApi,
+  type ContentHardDeleteConflict,
   type DeletionImpact,
 } from "@/lib/api-client/content";
+import { hardDeleteDialogPresentation } from "@/components/content/content-hard-delete-dialog";
 import { apiClient } from "@/lib/api-client/client";
 import { queryKeys } from "@/lib/api-client/query-keys";
 import { invalidateContentAfterHardDelete } from "@/hook/mutations/use-content-hard-delete-mutation";
@@ -17,6 +19,29 @@ const impact: DeletionImpact = {
   outcome: "SAFE",
   items: [],
 };
+
+const confirmationConflict: ContentHardDeleteConflict = {
+  code: "DELETE_REQUIRES_CONFIRMATION",
+  impact: { ...impact, outcome: "REQUIRES_CONFIRMATION" },
+  confirmation: { challengeId: id, expiresAt: "2026-12-20T12:00:00.000Z" },
+};
+
+test("hard-delete preview uses the active ADMIN and SUPER_ADMIN presentation paths", () => {
+  const admin = hardDeleteDialogPresentation("ADMIN", confirmationConflict);
+  assert.equal(admin.showSubmit, false);
+  assert.equal(admin.confirmLabel, "تأكيد الحذف النهائي");
+  assert.equal(admin.restrictionMessage, "لا يمكن إتمام الحذف الآن. اطلب من مدير أعلى مراجعته.");
+  assert.doesNotMatch(admin.restrictionMessage ?? "", /SUPER_ADMIN|يتطلب الحذف النهائي صلاحية/);
+
+  const superAdmin = hardDeleteDialogPresentation("SUPER_ADMIN", confirmationConflict);
+  assert.equal(superAdmin.showSubmit, true);
+  assert.equal(superAdmin.restrictionMessage, undefined);
+  assert.equal(superAdmin.confirmLabel, "تأكيد الحذف النهائي");
+
+  const standard = hardDeleteDialogPresentation("ADMIN", undefined);
+  assert.equal(standard.showSubmit, true);
+  assert.equal(standard.confirmLabel, "تأكيد الحذف");
+});
 
 test("TA-42: country, university, and scholarship delete calls use only documented endpoints with cookies", async () => {
   const originalAdapter = apiClient.defaults.adapter;
